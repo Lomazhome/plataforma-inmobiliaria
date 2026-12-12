@@ -38,7 +38,17 @@ function leer(cuerpo){
   return salida;
 }
 
+// Los parámetros de una plantilla no aceptan saltos de línea, tabulaciones ni espacios seguidos.
+function parametro(v){ return { type: "text", text: String(v === null || v === undefined || v === "" ? "—" : v).replace(/\s+/g, " ").trim().slice(0, 300) }; }
+
 function aMeta(destino, s){
+  // Plantilla aprobada por Meta: la única forma de escribirle a alguien que no nos ha
+  // escrito en las últimas 24 horas (por ejemplo, el aviso al asesor).
+  if(s.tipo === "plantilla"){
+    const partes = [{ type: "body", parameters: (s.parametros || []).map(parametro) }];
+    if(s.boton) partes.push({ type: "button", sub_type: "url", index: "0", parameters: [parametro(s.boton)] });
+    return { messaging_product: "whatsapp", to: destino, type: "template", template: { name: s.nombre, language: { code: s.idioma || "es" }, components: partes } };
+  }
   if(s.tipo === "imagen") return { messaging_product: "whatsapp", to: destino, type: "image", image: { link: s.url, caption: s.pie || undefined } };
   if(s.tipo === "botones") return {
     messaging_product: "whatsapp", to: destino, type: "interactive",

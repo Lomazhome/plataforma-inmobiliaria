@@ -89,7 +89,10 @@ input::placeholder{color:var(--txt-mute)}
 const SURL="https://lniouebpuuuqctrgxoiw.supabase.co";
 const SKEY=atob("ZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5LmV5SnBjM01pT2lKemRYQmhZbUZ6WlNJc0luSmxaaUk2SW14dWFXOTFaV0p3ZFhWMWNXTjBjbWQ0YjJsM0lpd2ljbTlzWlNJNkltRnViMjRpTENKcFlYUWlPakUzTnpnd09ETTVOamdzSW1WNGNDSTZNakE1TXpZMU9UazJPSDAuOHctVGNEOEpLa0hRcG55YmFqLUFOei00azRoem5Gb0l3RnJfWmF0cVB0QQ==");
 const sb=window.supabase.createClient(SURL,SKEY);
-(async()=>{const{data:{session}}=await sb.auth.getSession();if(session){window.location.href="dashboard.html";return;}})();
+// Si llegó desde el aviso de un contacto nuevo, al ingresar vuelve a ese contacto (solo acepta un id).
+const _cid=new URLSearchParams(location.search).get("contacto")||"";
+const DESTINO=/^[0-9a-f-]{36}$/i.test(_cid)?"contactos.html?id="+_cid:"dashboard.html";
+(async()=>{const{data:{session}}=await sb.auth.getSession();if(session){window.location.href=DESTINO;return;}})();
 async function login(){
 const email=document.getElementById("email").value.trim();
 const pass=document.getElementById("password").value;
@@ -104,7 +107,7 @@ if(error.message.includes("Email not confirmed"))msg="Debes confirmar tu correo 
 if(error.message.includes("Invalid login"))msg="Correo o contraseña incorrectos.";
 showAlert(msg,"error");btn.disabled=false;btn.innerHTML="Ingresar";return;}
 showAlert("Bienvenido! Redirigiendo...","success");
-setTimeout(()=>window.location.href="dashboard.html",800);
+setTimeout(()=>window.location.href=DESTINO,800);
 }
 async function resetPassword(){document.getElementById("resetEmail").value=(document.getElementById("email").value||"").trim();document.getElementById("resetError").style.display="none";document.getElementById("resetModal").classList.add("open");setTimeout(function(){document.getElementById("resetEmail").focus();},50);}
 function closeReset(){document.getElementById("resetModal").classList.remove("open");}

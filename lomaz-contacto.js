@@ -92,6 +92,7 @@
       zona: datos.zona || null,
       zonas_interes: datos.zonas_interes || null,
       tipo_inmueble: datos.tipo_inmueble || null,
+      tipo_inmueble_interes: datos.tipo_inmueble_interes || null,
       m2: datos.m2 || null,
       habitaciones: datos.habitaciones || null,
       precio_esperado: datos.precio_esperado || null,
@@ -102,13 +103,38 @@
       etapa: 'nuevo',
       // Prueba de la autorización (art. 7 y 8, Decreto 1377 de 2013)
       consent_at: datos.consent ? new Date().toISOString() : null,
-      consent_version: datos.consent ? window.LH_CONSENT_VERSION : null,
+      consent_version: datos.consent ? (datos.consent_version || window.LH_CONSENT_VERSION) : null,
       consent_canal: datos.consent ? (datos.canal || 'formulario_web') : null,
       consent_pagina: datos.consent ? window.location.pathname : null
     };
     var r = await db.from('contactos').insert([fila]);
     if (r.error) throw r.error;
     return fila;
+  };
+
+  // 3) «¿Te interesa este inmueble?» (lomaz-interes.js): pasa por el servidor, que guarda el
+  //    contacto y le avisa al asesor. Si el servidor no responde, se guarda directo en el CRM
+  //    para no perder a la persona (en ese caso no sale el aviso: se ve en Notificaciones).
+  window.lhEnviarInteres = async function (db, p, d, version) {
+    var o = origen(), r = null, j = null;
+    try {
+      r = await fetch('/api/interes-inmueble', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          nombre: d.nombre, email: d.email, telefono: d.telefono, consent: d.consent, propiedad_id: p.id, lh_dejar_vacio: d.lh_dejar_vacio || '',
+          origen: { fuente: deducirFuente(o), campana: o.utm_campaign, anuncio: o.utm_content, utm_source: o.utm_source, utm_medium: o.utm_medium, utm_campaign: o.utm_campaign, utm_content: o.utm_content, pagina: window.location.pathname + window.location.search }
+        })
+      });
+      j = await r.json();
+    } catch (e) {}
+    if (r && r.ok && j && j.ok) return;
+    if (j && j.mensaje && r.status < 500) { var err = new Error(j.mensaje); err.campo = j.campo; err.paraMostrar = true; throw err; }
+    var arriendo = p.tipo_negocio === 'arriendo';
+    await window.lhCrearContacto(db, {
+      nombre: d.nombre, email: d.email, telefono: d.telefono, tipo: arriendo ? 'inquilino' : 'comprador', negocio: arriendo ? 'arriendo' : 'venta',
+      propiedad_id: p.id, zonas_interes: p.barrio, tipo_inmueble_interes: p.tipo_propiedad, mensaje: 'Le interesa: ' + (p.titulo || ''),
+      canal: 'ficha_propiedad', consent: true, consent_version: version
+    });
   };
 
   // Traduce la opción "Me interesa..." de los formularios a tipo + negocio

@@ -456,7 +456,7 @@ function msgSeguimiento(c,dia){
 /* ---------- Arranque ---------- */
 (async()=>{
   const {data:{session}}=await sb.auth.getSession();
-  if(!session){location.href='login.html';return;}
+  if(!session){const cid=new URLSearchParams(location.search).get('id');location.href='login.html'+(cid?'?contacto='+encodeURIComponent(cid):'');return;}
   uid=session.user.id;
   try{const{data:pf}=await sb.from('perfiles_usuarios').select('nombre_completo,rol_id').eq('id',uid).single();if(pf){yo.nombre=pf.nombre_completo||session.user.email;yo.admin=[1,4,6].includes(pf.rol_id);}}catch(e){}
   await cargarTodo();

@@ -142,7 +142,7 @@ function crearRepositorio(clave, base){
     async contactoPorTelefono(telefono){
       const tel = String(telefono || "").replace(/\D/g, "").replace(/^57(\d{10})$/, "$1");
       if(!tel) return null;
-      const f = await sb.leer("contactos?telefono=eq." + e(tel) + "&select=id,nombre,propiedad_id,asesor_id,consent_at&order=created_at.desc&limit=1");
+      const f = await sb.leer("contactos?telefono=eq." + e(tel) + "&select=id,nombre,email,tipo,propiedad_id,asesor_id,consent_at&order=created_at.desc&limit=1");
       return (f && f[0]) || null;
     },
 
@@ -159,16 +159,32 @@ function crearRepositorio(clave, base){
     },
 
     // Suma un inmueble a la lista de intereses del contacto (si ya estaba, no hace nada ni le cambia el estado).
-    async registrarInteres(contactoId, propiedadId){
+    async registrarInteres(contactoId, propiedadId, origen){
       const n = Number(propiedadId);
       if(!contactoId || !isFinite(n) || n <= 0) return;
-      await sb.insertarSinDuplicar("contacto_intereses", [{ contacto_id: contactoId, propiedad_id: n, origen: "chat_lomi" }], "contacto_id,propiedad_id");
+      await sb.insertarSinDuplicar("contacto_intereses", [{ contacto_id: contactoId, propiedad_id: n, origen: origen || "chat_lomi" }], "contacto_id,propiedad_id");
     },
 
     // Solo borra si el contacto sigue sin autorización de datos: uno autorizado nunca se borra desde aquí.
     async borrarContactoSinAutorizacion(id){
       if(!id) return;
       await sb.borrar("contactos", "id=eq." + e(id) + "&consent_at=is.null");
+    },
+
+    // Asesor responsable de un inmueble (para avisarle). Null si no existe o está inactivo.
+    async asesor(usuarioId){
+      if(!usuarioId) return null;
+      const f = await sb.leer("perfiles_usuarios?id=eq." + e(usuarioId) + "&select=id,nombre_completo,telefono,activo");
+      const p = f && f[0];
+      return p && p.activo !== false ? p : null;
+    },
+
+    // Avisos a asesores que ya salieron desde «desde» (fecha ISO). Con contacto e inmueble sirve
+    // para no repetir el mismo aviso; sin ellos, para frenar una avalancha de formularios falsos.
+    async avisosDesde(desde, contactoId, propiedadId, tope){
+      let ruta = "contacto_actividades?datos->>aviso=eq.asesor&created_at=gt." + e(desde) + "&select=id&limit=" + (tope || 1);
+      if(contactoId) ruta += "&contacto_id=eq." + e(contactoId) + "&datos->>propiedad_id=eq." + e(propiedadId);
+      return ((await sb.leer(ruta)) || []).length;
     },
 
     async perfilActivo(usuarioId){
