@@ -293,6 +293,44 @@ test("«No autorizo» borra el contacto que creó Lomi y no lo vuelve a crear; u
   assert.ok(repo2.st.notas.some(function(n){ return /No autorizó/.test(n.texto); }));
 });
 
+test("tras la primera información del inmueble, el código envía solo la autorización (una vez) y al autorizar se completa el contacto", async () => {
+  const repo = repoFalso();
+  const claude = claudeFalso(function(p, i){
+    if(i === 0) return texto("Es el apartamento de Colina Campestre, en venta por *$480 millones*. ¿Qué más te interesa saber?");
+    if(i === 1) return texto("¿Cuál es tu nombre completo?");
+    if(i === 2) return usar("guardar_contacto", { tipo: "comprador", nombre: "Carlos Pérez" });
+    return texto("Gracias, Carlos. ¿Qué más te interesa saber?");
+  });
+  const agente = crearAgente({ repo: repo, claude: claude });
+  const r1 = await agente.atender(msg("Hola, me interesa el LH-7"));
+  const t1 = textos(r1);
+  const iResp = t1.findIndex(function(t){ return /Colina Campestre/.test(t); }), iLegal = t1.indexOf(T.MENSAJES.autorizacion_interesado);
+  assert.ok(iResp >= 0 && iLegal > iResp, "la autorización va después de la respuesta de Lomi");
+  assert.equal(r1.salidas.at(-1).tipo, "botones");
+  assert.equal(r1.conversacion.datos.autorizacion_pendiente, "interesado");
+  assert.equal(r1.conversacion.estado, "informando");
+
+  const r2 = await agente.atender(msg("", { tipo: "boton", botonId: "autorizo", botonTitulo: "Autorizo", idMensaje: "wamid.AUTO1" }));
+  assert.equal(r2.conversacion.consentimientos.interesado.estado, "autorizo");
+  assert.deepEqual(textos(r2), ["¿Cuál es tu nombre completo?"]);
+  const r3 = await agente.atender(msg("Carlos Pérez"));
+  assert.ok(textos(r3).every(function(t){ return t !== T.MENSAJES.autorizacion_interesado; }), "no se vuelve a pedir");
+  assert.equal(repo.st.contactos.length, 1);
+  assert.equal(repo.st.contactos[0].nombre, "Carlos Pérez");
+  assert.ok(repo.st.contactos[0].consent_at);
+});
+
+test("la autorización automática no sale sin inmueble identificado ni si el cliente la ignora y sigue preguntando", async () => {
+  const repo = repoFalso(), agente = crearAgente({ repo: repo, claude: claudeFalso([texto("¿Cuál viste?"), texto("Es el de Colina."), texto("Sí, tiene un garaje.")]) });
+  const r1 = await agente.atender(msg("Hola"));
+  assert.ok(!textos(r1).includes(T.MENSAJES.autorizacion_interesado));
+  const r2 = await agente.atender(msg("el LH-7"));
+  assert.ok(textos(r2).includes(T.MENSAJES.autorizacion_interesado));
+  const r3 = await agente.atender(msg("¿tiene garaje?"));
+  assert.ok(!textos(r3).includes(T.MENSAJES.autorizacion_interesado));
+  assert.ok(textos(r3).includes("Sí, tiene un garaje."));
+});
+
 test("spam, proveedores y el simulador no crean contacto; si el CRM falla, Lomi igual responde", async () => {
   const repo = repoFalso();
   await crearAgente({ repo: repo, claude: claudeFalso([usar("registrar_interes_no_inmueble", { tipo: "proveedor" }), texto("Gracias, no por ahora.")]) }).atender(msg("Vendo pauta para inmobiliarias"));

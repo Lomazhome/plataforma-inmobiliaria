@@ -654,10 +654,23 @@ function crearAgente(dep){
     else textosSalida.forEach(function(s){ salidas.push(s); });
     if(!salidas.length) salidas.push({ tipo: "texto", texto: mensajesFijos.sin_dato });
 
+    // Autorización de datos automática: la primera vez que Lomi ya sabe cuál inmueble es y dio
+    // información, el código envía el texto legal con los botones (una sola vez por conversación).
+    // No depende de que Claude se acuerde. Si el cliente autoriza, en el turno siguiente se le pide el nombre.
+    if(propiedadActual && final && !finTurno && !alertas.length && cambios.atendido_por !== "humano" && !datos.no_inmueble &&
+       !consentimientos.interesado && !consentimientos.propietario && !datos.autorizacion_pendiente && !datos.autorizacion_ofrecida){
+      datos.autorizacion_pendiente = "interesado";
+      datos.autorizacion_ofrecida = true;
+      salidas.push({ tipo: "texto", texto: mensajesFijos.autorizacion_interesado, legal: true });
+      salidas.push({ tipo: "botones", texto: T.PREGUNTA_AUTORIZACION, botones: T.BOTONES_AUTORIZACION });
+      herramientas.push("autorizacion_automatica");
+    }
+
     // Estado de la conversación según lo que pasó en este turno.
     if(cambios.atendido_por === "humano") cambios.estado = "humano";
     else if(!cambios.estado){
-      if(datos.autorizacion_pendiente || herramientas.indexOf("guardar_contacto") >= 0) cambios.estado = "datos";
+      if(herramientas.indexOf("autorizacion_automatica") >= 0) cambios.estado = "informando";
+      else if(datos.autorizacion_pendiente || herramientas.indexOf("guardar_contacto") >= 0) cambios.estado = "datos";
       else if(herramientas.some(function(h){ return /^enviar_/.test(h); })) cambios.estado = "medios";
       else if(propiedadActual) cambios.estado = "informando";
       else if(herramientas.indexOf("buscar_inmuebles") >= 0) cambios.estado = "identificando";
