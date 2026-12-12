@@ -5,88 +5,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { leer } from "./utilidades.mjs";
+import { mundo, uuid } from "./portales-simulados.mjs";
 
 const P = createRequire(import.meta.url)("../lomaz-par.js");
-const uuid = (n) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
 const GRUPO = uuid(999);
 const COMUN = { tipo_operacion: "venta_y_arriendo", tipo_negocio: "venta_y_arriendo", tipo_propiedad: "apartamento", titulo: "Apartamento en venta en Cedritos", descripcion: "Vista a los cerros.", precio: 590000000, precio_admin: 400000, fotos: ["https://f/1.jpg", "https://f/2.jpg", "https://f/3.jpg"], estado: "activa", asesor_id: "asesor", metro_city_id: 1 };
 const DATOS = () => P.datosPar(COMUN, { precioVenta: 590000000, canon: 3500000, tituloVenta: COMUN.titulo, tituloArriendo: "", descripcionArriendo: "", adminArriendo: 350000 });
 
-// ---------- Supabase y portales simulados ----------
-function mundo(op = {}) {
-  let reloj = Date.parse("2026-12-12T12:00:00Z"), n = 100;
-  const m = { propiedades: [], publicaciones_portales: [], fr: [], mc: [], tareasFR: {}, txMC: {}, llamadas: [], fallar: op.fallar || (() => null) };
-  class Consulta {
-    constructor(t) { this.t = t; this.f = []; this.que = "select"; }
-    select() { this.devuelve = true; return this; }
-    insert(d) { this.que = "insert"; this.d = [].concat(d); return this; }
-    update(d) { this.que = "update"; this.d = d; return this; }
-    eq(c, v) { this.f.push((x) => String(x[c]) === String(v)); return this; }
-    not(c) { this.f.push((x) => x[c] != null); return this; }
-    single() { this.uno = true; return this; }
-    then(ok, mal) { return Promise.resolve(this.correr()).then(ok, mal); }
-    correr() {
-      const error = m.fallar("bd", this.t, this.que, this.d);
-      if (error) return { data: null, error: { message: error } };
-      let r;
-      if (this.que === "insert") {
-        if (this.t === "propiedades") for (const x of this.d) {
-          assert.ok(["venta", "arriendo"].includes(x.tipo_operacion), "la base solo admite venta o arriendo");
-          if (m.propiedades.some((y) => y.grupo_negocio === x.grupo_negocio && y.tipo_operacion === x.tipo_operacion)) return { data: null, error: { message: "duplicate key value violates unique constraint propiedades_grupo_negocio_unico" } };
-        }
-        r = this.d.map((x) => Object.assign({ id: ++n }, structuredClone(x)));
-        m[this.t].push(...r);
-      } else {
-        r = m[this.t].filter((x) => this.f.every((f) => f(x)));
-        if (this.que === "update") r.forEach((x) => Object.assign(x, structuredClone(this.d)));
-      }
-      r = structuredClone(r);
-      return this.uno ? { data: r[0] || null, error: r[0] ? null : { message: "sin filas" } } : { data: r, error: null };
-    }
-  }
-  m.sb = { from: (t) => new Consulta(t), rpc: async () => ({ data: "ticket", error: null }) };
-  const fila = (id) => m.propiedades.find((x) => x.id === id);
-  m.llamar = async (ruta, c) => {
-    m.llamadas.push({ ruta, c: structuredClone(c) });
-    const f = m.fallar("portal", ruta, c);
-    if (f === "sin_red") throw new TypeError("Failed to fetch");
-    if (f && f !== "se_pierde") return f;
-    let r;
-    if (ruta === "publicar-en-fincaraiz") {
-      const hallar = () => m.fr.find((x) => x.listing_id === c.listing_id);
-      if (!c.accion) {
-        const a = { listing_id: uuid(m.fr.length + 1), id: c.propiedad.id, oferta: c.propiedad.tipo_operacion, precio: c.propiedad.precio, estado: "PENDING" };
-        m.fr.push(a);
-        const task = uuid(500 + m.fr.length);
-        m.tareasFR[task] = { status: "COMPLETED", content: [{ listing_id: a.listing_id, fr_property_id: 194000000 + m.fr.length }] };
-        r = op.frLento ? { ok: false, status: "en_proceso", task_id: task } : { ok: true, status: "publicado", listing_id: a.listing_id, task_id: task };
-      } else if (c.accion === "activar") { hallar().estado = "ACTIVE"; r = { ok: true, status: "activado" }; }
-      else if (c.accion === "cambiar_estado") { hallar().estado = { INACTIVE: "DISABLED", DELETED: "DELETED" }[c.estado]; r = { ok: true, status: "activado" }; }
-      else if (c.accion === "actualizar") { Object.assign(hallar(), { precio: c.propiedad.precio, fotos: !c.omitir_fotos }); r = { ok: true, status: "actualizado" }; }
-      else if (c.accion === "consultar_task") r = { ok: true, task: m.tareasFR[c.task_id] };
-      r = { status: 200, json: r };
-    } else {
-      const p = fila(c.propertyId), tipo = ruta.split("/")[1];
-      if (tipo === "publish") {
-        const a = { codigo: "20387-M" + (m.mc.length + 1), id: p.id, oferta: p.tipo_operacion, precio: p.precio, estado: "publicado" };
-        m.mc.push(a);
-        const tx = "tx-" + m.mc.length;
-        m.txMC[tx] = { resourceId: a.codigo };
-        Object.assign(p, { metro_transaction_id: tx, metro_realestate_id: op.mcLento ? p.metro_realestate_id || null : a.codigo, metro_status: "publicado" });
-        r = { status: 200, json: { ok: true, status: 200, transactionId: tx, realEstateId: op.mcLento ? null : a.codigo, mensajes: [] } };
-      } else if (tipo === "update") { m.mc.find((x) => x.codigo === p.metro_realestate_id).precio = p.precio; r = { status: 200, json: { status: 200 } }; }
-      else if (tipo === "unpublish") { m.mc.find((x) => x.codigo === p.metro_realestate_id).estado = "fuera"; p.metro_status = "despublicado"; r = { status: 200, json: { status: 200 } }; }
-      else if (tipo === "status") r = { status: 200, json: m.txMC[ruta.split("/")[2]] || {} };
-    }
-    if (f === "se_pierde") throw new TypeError("Failed to fetch"); // el portal sí recibió el aviso
-    return r;
-  };
-  m.motor = P.crearMotor({ sb: m.sb, llamar: m.llamar, usuario: { id: "asesor", email: "asesor@ejemplo.co" } });
-  // Cada anotación con una fecha posterior a la anterior, como en la vida real.
-  const Real = Date;
-  m.conReloj = async (fn) => { globalThis.Date = class extends Real { constructor(...a) { super(...(a.length ? a : [(reloj += 1000)])); } }; try { return await fn(); } finally { globalThis.Date = Real; } };
-  return m;
-}
 const DOS = ["fincaraiz", "metrocuadrado"];
 const tareas = (par, portales = DOS, accion = "publicar", opciones = {}) => portales.flatMap((portal) => ["venta", "arriendo"].map((negocio) => ({ id: par[negocio].id, negocio, portal, accion, opciones })));
 const resumen = (l) => l.map((x) => [x.oferta, x.precio, x.estado]);

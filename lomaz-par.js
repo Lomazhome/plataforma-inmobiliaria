@@ -11,7 +11,10 @@
 
    Regla de oro de los reintentos: nunca se crea un aviso nuevo si puede existir uno anterior.
    Antes de cada envío queda anotado «enviando»; si se pierde la respuesta, el aviso queda
-   «sin confirmar» y solo se vuelve a crear cuando la persona lo autoriza (opción forzar). */
+   «sin confirmar» y solo se vuelve a crear cuando la persona lo autoriza (opción forzar).
+
+   La edición de los inmuebles de un solo negocio (agregar-propiedad.html) usa este mismo motor
+   para Finca Raíz: ver tests/editar-un-negocio.test.mjs. */
 (function (raiz, fabrica) {
   var m = fabrica();
   if (typeof module === "object" && module.exports) module.exports = m;
@@ -113,8 +116,22 @@
     return {
       listing_id: uno(new RegExp("^" + UUID + "$", "i"), url) || uno(new RegExp("listing(?:_id)?[=\\s:]+" + UUID, "i"), r.mensaje),
       property_id: uno(/fr_property_id[=\s:]+(\d{4,})/i, r.mensaje),
-      task_id: uno(new RegExp("task(?:_id)?[=\\s:(]+" + UUID, "i"), r.mensaje)
+      task_id: uno(new RegExp("task(?:[_ ]id)?[=\\s:(]+" + UUID, "i"), r.mensaje)
     };
+  }
+  // Finca Raíz no deja cambiar el negocio de un aviso ya creado (mismos grupos que offerFor en la función).
+  function ofertaFR(tipo) { return { arriendo: "rent", arriendo_temporal: "lease", alquiler_vacacional: "lease" }[tipo] || "sell"; }
+  // Marcas que quedan en el mensaje mientras el aviso tenga cambios sin recibir.
+  function marcas(mensaje) { return (String(mensaje || "").match(/\[(?:fotos_pendientes|aviso_de=\w+)\] ?/g) || []).join(""); }
+  // Las fotos llegan como lista, como texto JSON o separadas por comas.
+  function listaFotos(v) {
+    if (typeof v === "string") { try { v = JSON.parse(v); } catch (_e) { v = v.split(","); } }
+    return (Array.isArray(v) ? v : []).map(function (x) { return String(x || "").trim(); }).filter(Boolean);
+  }
+  // Lo que un aviso de Finca Raíz necesita saber de una edición. Sin el registro anterior, se envían las fotos.
+  function cambiosAlEditar(antes, despues) {
+    if (!antes) return { fotosCambiaron: true, negocioAntes: "" };
+    return { fotosCambiaron: JSON.stringify(listaFotos(antes.fotos)) !== JSON.stringify(listaFotos(despues.fotos)), negocioAntes: antes.tipo_operacion || "" };
   }
   function estadoAviso(prop, historial, portal) {
     var vistos = [], guardado = (Array.isArray(prop.publicado_portales) ? prop.publicado_portales : []).filter(function (x) { return x && String(x.portal || "").toLowerCase() === portal; });
@@ -137,6 +154,8 @@
       if (retirado(vistos[i].estado)) break;
       ["listing_id", "property_id", "task_id"].forEach(function (k) { if (!a[k]) a[k] = vistos[i][k]; });
     }
+    a.tareas = []; // todos los envíos desde el último retiro: el más nuevo pudo fallar y uno anterior sí haber creado el aviso
+    for (var j = 0; j < vistos.length && !retirado(vistos[j].estado); j++) if (vistos[j].task_id && a.tareas.indexOf(vistos[j].task_id) === -1) a.tareas.push(vistos[j].task_id);
     if (retirado(a.estado)) a.listing_id = a.property_id = a.task_id = "";
     a.portal = portal;
     return a;
@@ -245,34 +264,75 @@
       if (j.ok || j.status === "en_proceso") return cerrar(id, "fincaraiz", "en_proceso", ids, "Finca Raíz recibió el aviso y lo está procesando. Puede tardar unos minutos.");
       return cerrar(id, "fincaraiz", "error", null, textoFR(j, "Finca Raíz rechazó el aviso."));
     }
+    // conFotos solo cuando cambiaron: Finca Raíz responde con error si recibe fotos que ya tiene cargadas.
     async function actualizarFR(prop, a, conFotos) {
-      var ids = { listing_id: a.listing_id, property_id: a.property_id, task_id: a.task_id }, r = null;
-      try { r = await d.llamar("publicar-en-fincaraiz", { accion: "actualizar", propiedad: cuerpoFR(prop), listing_id: a.listing_id, omitir_fotos: !conFotos }); } catch (_e) { /* actualizar se puede repetir sin duplicar */ }
-      var j = r && r.json;
-      if (j && (j.ok || j.status === "en_proceso")) return { ok: true, ids: ids };
+      var ids = { listing_id: a.listing_id, property_id: a.property_id, task_id: a.task_id };
+      async function enviar(fotos) {
+        var r = null;
+        try { r = await d.llamar("publicar-en-fincaraiz", { accion: "actualizar", propiedad: cuerpoFR(prop), listing_id: a.listing_id, omitir_fotos: !fotos }); } catch (_e) { /* actualizar se puede repetir sin duplicar */ }
+        return r && r.json;
+      }
+      function recibido(x) { return !!x && (x.ok || x.status === "en_proceso"); }
+      var j = await enviar(conFotos);
+      if (recibido(j)) return { ok: true, ids: ids };
+      // Que un problema con las fotos no deje el aviso con el precio viejo.
+      if (conFotos && j && recibido(await enviar(false))) return { ok: false, res: await cerrar(prop.id, "fincaraiz", "error", ids, "[fotos_pendientes] El aviso recibió el precio y los datos, pero Finca Raíz no aceptó las fotos: " + textoFR(j, "sin detalle") + ". Revísalas allá o guarda otra vez.") };
       return { ok: false, res: await cerrar(prop.id, "fincaraiz", "error", ids, (conFotos ? "[fotos_pendientes] " : "") + "El aviso sigue publicado, pero no recibió los cambios: " + textoFR(j, "Finca Raíz no respondió")) };
     }
     async function ponerAlDiaFR(prop, a) {
       var u = await actualizarFR(prop, a, /fotos_pendientes/.test(a.mensaje));
       return u.ok ? activarFR(prop.id, u.ids) : u.res;
     }
+    function pendientesFR(prop, a, o) {
+      var fotos = !!o.fotosCambiaron || /\[fotos_pendientes\]/.test(a.mensaje), de = uno(/\[aviso_de=(\w+)\]/, a.mensaje) || o.negocioAntes || prop.tipo_operacion;
+      var otro = ofertaFR(de) !== ofertaFR(prop.tipo_operacion);
+      return { fotos: fotos, otro: otro, de: de, marcas: (fotos ? "[fotos_pendientes] " : "") + (otro ? "[aviso_de=" + de + "] " : "") };
+    }
+    // Lleva los cambios a un aviso que ya existe. Nunca crea otro.
+    async function enviarCambiosFR(prop, a, o) {
+      var p = pendientesFR(prop, a, o);
+      if (p.otro) return cerrar(prop.id, "fincaraiz", "error", a, p.marcas + "No recibió los cambios: el aviso se creó como «" + p.de.replace(/_/g, " ") + "» y Finca Raíz no permite cambiarle el negocio. Retíralo y guarda otra vez con Finca Raíz marcado; se usará un aviso nuevo de tu plan.");
+      var u = await actualizarFR(prop, a, p.fotos);
+      if (!u.ok) return u.res;
+      return activo(a.estado) ? cerrar(prop.id, "fincaraiz", "activo", u.ids, "Aviso actualizado en Finca Raíz.") : activarFR(prop.id, u.ids);
+    }
+    async function buscarFR(a) {
+      var ultima = null;
+      for (var i = 0; i < a.tareas.length; i++) {
+        var t = await leerTareaFR(a.tareas[i]);
+        if (t.que === "creado") return Object.assign(t, { task_id: a.tareas[i] });
+        if (!ultima || ultima.que === "fallo") ultima = t; // si alguno quedó en duda, manda la duda: solo es «fallo» cuando fallaron todos
+      }
+      return ultima;
+    }
     // Si el aviso quedó en proceso, averigua si ya se creó. Devuelve null cuando hay que crearlo.
-    async function resolverFR(prop, a, forzar) {
+    // «porRevisar» avisa que la duda viene de antes: solo ahí tiene sentido ofrecer la opción forzar.
+    async function resolverFR(prop, a, o) {
+      var forzar = o.forzar;
       if (a.task_id) {
-        var t = await leerTareaFR(a.task_id);
-        if (t.que === "creado") return activarFR(prop.id, { listing_id: t.listing_id, property_id: t.property_id, task_id: a.task_id });
+        var t = await buscarFR(a);
+        if (t.que === "creado") {
+          var ids = { listing_id: t.listing_id, property_id: t.property_id, task_id: t.task_id };
+          return o.conCambios ? enviarCambiosFR(prop, Object.assign({}, a, ids, { estado: "en_proceso" }), o) : activarFR(prop.id, ids);
+        }
+        if (t.que === "en_proceso" && o.conCambios) {
+          return Object.assign(await cerrar(prop.id, "fincaraiz", "en_proceso", { task_id: a.task_id }, pendientesFR(prop, a, o).marcas + "Finca Raíz todavía está creando el aviso, así que estos cambios no se enviaron. Guarda otra vez en unos minutos."), { sinEnviar: true });
+        }
         if (t.que === "en_proceso") return { ok: false, estado: "en_proceso", mensaje: "Finca Raíz sigue procesando el aviso. Vuelve a revisar en unos minutos." };
         if (t.que === "fallo") return null;
-        return forzar ? null : sinConfirmar("fincaraiz");
+        return forzar ? null : Object.assign(sinConfirmar("fincaraiz"), { porRevisar: true });
       }
-      return a.estado === "enviando" && !forzar ? sinConfirmar("fincaraiz") : null;
+      if (forzar) return null;
+      if (a.estado === "enviando") return Object.assign(sinConfirmar("fincaraiz"), { porRevisar: true });
+      if (activo(a.estado) || pausado(a.estado) || a.estado === "en_proceso") return { ok: false, estado: "enviando", porRevisar: true, mensaje: "LoMaz Home no tiene guardado el código de este aviso, así que no se envió nada para no duplicarlo. Revisa en Finca Raíz si existe." };
+      return null;
     }
     async function publicarFR(prop, a, o) {
       if (a.listing_id) {
         if (activo(a.estado)) return { ok: true, estado: a.estado, mensaje: "El aviso ya estaba publicado." };
         return ponerAlDiaFR(prop, a);
       }
-      return (await resolverFR(prop, a, o.forzar)) || crearFR(prop);
+      return (await resolverFR(prop, a, o)) || crearFR(prop);
     }
 
     // ----- Metrocuadrado -----
@@ -345,19 +405,23 @@
       actualizar: async function (id, portal, o) {
         var x = await aviso(id, portal), a = x.a;
         if (portal === "fincaraiz") {
-          if (!a.listing_id) return publicarFR(x.prop, a, o);
-          if (pausado(a.estado)) { // se enviará completo al reactivar
+          if (!a.listing_id) return publicarFR(x.prop, a, Object.assign({ conCambios: true }, o));
+          if (pausado(a.estado) && !o.reactivar) { // se enviará completo al reactivar
             return o.fotosCambiaron ? cerrar(id, portal, a.estado, a, "[fotos_pendientes] Aviso pausado. Los cambios se envían al reactivarlo.") : { ok: true, estado: a.estado, mensaje: "Aviso pausado. Los cambios se envían al reactivarlo." };
           }
-          var u = await actualizarFR(x.prop, a, o.fotosCambiaron || /fotos_pendientes/.test(a.mensaje));
-          if (!u.ok) return u.res;
-          return a.estado === "error" ? activarFR(id, u.ids) : cerrar(id, portal, "activo", u.ids, "Aviso actualizado en Finca Raíz.");
+          return enviarCambiosFR(x.prop, a, o);
         }
         if (portal === "metrocuadrado") {
           if (pausado(a.estado)) return { ok: true, estado: a.estado, mensaje: "Aviso pausado. Los cambios se envían al reactivarlo." };
           return x.prop.metro_realestate_id && x.prop.metro_status !== "despublicado" && a.estado !== "enviando" ? actualizarMC(id) : publicarMC(x.prop, a, o);
         }
         return { ok: true, estado: a.estado, mensaje: "Proppit toma los cambios en su próxima lectura diaria." };
+      },
+      // Se guardó en LoMaz Home pero no se envió: deja anotado lo que el aviso no puede deducir después.
+      anotar: async function (id, portal, o) {
+        var x = await aviso(id, portal), m = x.a.listing_id || x.a.task_id ? pendientesFR(x.prop, x.a, o).marcas : "";
+        if (!m || m === marcas(x.a.mensaje)) return { ok: true, estado: x.a.estado, mensaje: "" };
+        return cerrar(id, portal, x.a.estado, x.a, m + "Hay cambios guardados en LoMaz Home que no se enviaron.");
       },
       reactivar: async function (id, portal) { return acciones.publicar(id, portal, {}); },
       pausar: function (id, portal) { return apagar(id, portal, "pausado"); },
@@ -514,7 +578,7 @@
   return {
     PAR: PAR, PORTALES: PORTALES, NEGOCIOS: NEGOCIOS, leerPrecio: leerPrecio, formatoPrecio: formatoPrecio, validarPrecios: validarPrecios,
     tituloPara: tituloPara, datosPar: datosPar, estadosPar: estadosPar, estadosTarjeta: estadosTarjeta, estadoConjunto: estadoConjunto,
-    estadoAviso: estadoAviso, activo: activo, pausado: pausado, retirado: retirado, tareasPorEstado: tareasPorEstado, nombreAviso: nombreAviso,
-    crearLlamar: crearLlamar, crearMotor: crearMotor, marcarPares: marcarPares, cambiarEstadoTarjeta: cambiarEstadoTarjeta, revisarPar: revisarPar
+    estadoAviso: estadoAviso, marcas: marcas, cambiosAlEditar: cambiosAlEditar, activo: activo, pausado: pausado, retirado: retirado, tareasPorEstado: tareasPorEstado, nombreAviso: nombreAviso,
+    crearLlamar: crearLlamar, crearMotor: crearMotor, motorDePagina: motorDePagina, marcarPares: marcarPares, cambiarEstadoTarjeta: cambiarEstadoTarjeta, revisarPar: revisarPar
   };
 });

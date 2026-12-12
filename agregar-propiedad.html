@@ -805,6 +805,8 @@ async function sincronizarPortalesDePropiedad(propId){
       if (!portal) return;
       var prev = porPortal[portal];
       if (prev && (prev.fecha || "") > (r.fecha || "")) return;
+      // El aviso automático de Finca Raíz reescribe el historial: no deshace una pausa, un retiro ni lo pendiente (igual que estadoAviso).
+      if (portal === "fincaraiz" && /^Fincaraiz: /.test(r.mensaje || "") && prev && (prev.listing_id || /^retirad/.test(prev.estado || ""))) return;
       var msg = r.mensaje || "";
       var up = (r.url_publicacion || "").trim();
       var esUrl = /^https?:/i.test(up);
@@ -1405,6 +1407,7 @@ try {
         };
         if(__mapeo){ data.metro_city_id = __mapeo.city; data.metro_zone_id = __mapeo.zone; data.metro_sector_id = __mapeo.sector; }
         if(window.LomazParForm && await LomazParForm.guardarEdicion(data)) return; // «Venta y arriendo»: guarda los dos registros
+        var __antes = window.__EDIT_ROW || null; // para saber si cambiaron las fotos o el negocio
         var upd = await c.from('propiedades').update(data).eq('id', EDIT_ID).select().single();
         if(upd.error){ alert('Error al guardar cambios: '+upd.error.message); return; }
         if(upd.data) window.__EDIT_ROW = upd.data;
@@ -1412,7 +1415,7 @@ try {
         // --- Portales: actualizacion en paralelo al editar ---
         try {
           if (typeof window.lmzActualizarPortalesAlEditar === "function") {
-            await window.lmzActualizarPortalesAlEditar(EDIT_ID, data, c);
+            await window.lmzActualizarPortalesAlEditar(EDIT_ID, data, __antes);
           }
         } catch (_pErr) {
           showAlert("Cambios guardados. No se pudieron actualizar los portales: " + ((_pErr && _pErr.message) || _pErr), "info");
@@ -1473,6 +1476,8 @@ try {
       var arr=(pr.data&&pr.data.publicado_portales)||[];
       if(Array.isArray(arr)) arr.forEach(function(x){ if(x&&x.portal) ids[String(x.portal).toLowerCase()]=x; });
     }catch(_e){}
+    // Finca Raíz: el estado lo decide el mismo motor que envía los avisos, para que la pantalla y el envío no se contradigan.
+    if(last.fincaraiz && window.LomazPar){ var fra=LomazPar.estadoAviso((pr&&pr.data)||{},q.data,"fincaraiz"); last.fincaraiz=Object.assign({},last.fincaraiz,{estado:fra.estado,mensaje:fra.mensaje}); }
     var lista=Object.keys(last).map(function(k){
       var r=last[k], x=ids[k]||{}, up=String(r.url_publicacion||"").trim();
       return { portal:k, rowId:r.id, estado:r.estado||"", fecha:r.fecha||"", mensaje:r.mensaje||"",
@@ -1541,7 +1546,7 @@ try {
     });
     var filas=lista.map(function(r){
       var det=[];
-      if(r.portal==="metrocuadrado"&&/^error$/i.test(String(r.estado||""))&&r.mensaje) det.push("Motivo: "+String(r.mensaje).replace(/^[^|]*\|\s*/,"").substring(0,220));
+      if((r.portal==="metrocuadrado"||r.portal==="fincaraiz")&&/^error$/i.test(String(r.estado||""))&&r.mensaje) det.push("Motivo: "+String(r.mensaje).replace(/^[^|]*\|\s*/,"").replace(/\[(?:fotos_pendientes|aviso_de=\w+)\] ?/g,"").substring(0,260));
       if(r.portal==="fincaraiz"&&r.property_id) det.push("Código Finca Raíz "+r.property_id);
       else if(r.property_id) det.push("ID portal "+r.property_id);
       if(r.listing_id) det.push("Aviso "+r.listing_id.substring(0,8));
@@ -1609,7 +1614,7 @@ try {
     if(!best) return {ok:false, motivo:motivo||"Finca Raíz no ha devuelto todavía el código público de este aviso. Si ya lo ves en el portal, abre fincaraiz.com.co con tu cuenta y busca la propiedad en Mis inmuebles."};
     var inv=await frEstadoInventario(best.code);
     var estado=(inv===4)?"activo":((inv===1)?"inactivo":((activo(r.estado)||enProceso(r.estado))?"publicado":(r.estado||"publicado")));
-    var nr={ portal:"fincaraiz", listing_id:(best.listing_id||r.listing_id||""), property_id:best.code, task_id:(best.task_id||r.task_id||""), url_publicacion:(best.listing_id||r.url_publicacion||"") };
+    var nr={ portal:"fincaraiz", listing_id:(best.listing_id||r.listing_id||""), property_id:best.code, task_id:(best.task_id||r.task_id||""), url_publicacion:(best.listing_id||r.url_publicacion||""), mensaje:r.mensaje };
     var nota=(inv===4)?"Aviso visible al público en Finca Raíz (código "+best.code+")":((inv===1)?"Aviso creado en Finca Raíz (código "+best.code+") pero NO visible al público: usa Reactivar o el botón Activar en Finca Raíz.":"Aviso creado en Finca Raíz (código "+best.code+").");
     await registrar(nr,estado,nota);
     return {ok:true, property_id:best.code, listing_id:nr.listing_id, estado:estado, inv:inv, nota:nota};
@@ -1695,7 +1700,8 @@ try {
     if(r.listing_id) ids.push("listing_id="+r.listing_id);
     if(r.property_id) ids.push("fr_property_id="+r.property_id);
     if(r.task_id) ids.push("task_id="+r.task_id);
-    var msg=(ids.join(" ")+" | "+(mensaje||"")).substring(0,480);
+    var pend=(r.portal==="fincaraiz"&&window.LomazPar&&!retirado(estado))?LomazPar.marcas(r.mensaje):""; // cambios que el aviso aún no recibe
+    var msg=(ids.join(" ")+" | "+pend+(mensaje||"")).substring(0,480);
     try{
       await c.from("publicaciones_portales").insert({ propiedad_id:EDIT_ID, portal:r.portal, estado:estado, mensaje:msg,
         url_publicacion:(r.url_publicacion||""), fecha:new Date().toISOString(), asesor_id: await asesorId() });
@@ -1775,7 +1781,7 @@ try {
       var ov=document.createElement("div");
       ov.style.cssText="position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:1rem";
       var filas=cands.map(function(r){
-        var extra=(r.estado==="nuevo")?"se publicara por primera vez":"se actualizara el aviso existente";
+        var extra=r.existe?"se actualizara y se activara el aviso que ya existe":((r.estado==="nuevo")?"se publicara un aviso nuevo":"se actualizara el aviso existente");
         return '<label style="display:flex;align-items:flex-start;gap:.55rem;padding:.4rem 0;cursor:pointer;text-transform:none;letter-spacing:normal;font-weight:500"><input type="checkbox" checked data-p="'+r.portal+'" style="margin-top:3px;width:16px;height:16px;flex:0 0 16px"/><span><b>'+esc(nombre(r.portal))+'</b><br><span style="color:#94a3b8;font-size:.76rem">'+esc(extra)+'</span></span></label>';
       }).join("");
       ov.innerHTML='<div style="background:#0f172a;border:1px solid rgba(148,163,184,.25);border-radius:14px;max-width:460px;width:100%;padding:1.15rem 1.25rem;color:#e2e8f0;font-size:.88rem"><div style="font-weight:700;margin-bottom:.4rem">Actualizar los portales</div><div style="color:#cbd5e1;font-size:.82rem;margin-bottom:.6rem">Guardaste cambios en LoMaz Home. Elige a que portales quieres enviar la actualizacion (se envian todos al mismo tiempo).</div>'+filas+'<label style="display:flex;align-items:center;gap:.5rem;margin-top:.7rem;font-size:.76rem;color:#94a3b8;cursor:pointer;text-transform:none;letter-spacing:normal;font-weight:500"><input type="checkbox" data-auto="1" style="width:16px;height:16px;flex:0 0 16px"/><span>No preguntarme mas: actualizar siempre en automático</span></label><div style="display:flex;gap:.5rem;justify-content:flex-end;margin-top:1rem;flex-wrap:wrap"><button type="button" data-x="0" style="background:transparent;border:1px solid rgba(148,163,184,.4);color:#cbd5e1;border-radius:8px;padding:7px 13px;cursor:pointer">Solo LoMaz Home</button><button type="button" data-x="1" style="background:#22c55e;border:none;color:#0b1220;font-weight:700;border-radius:8px;padding:7px 15px;cursor:pointer">Actualizar seleccionados</button></div></div>';
@@ -1798,11 +1804,20 @@ try {
     });
   }
 
-  async function actualizarUno(r,data,propId){
+  // Finca Raíz al editar: usa el motor de lomaz-par.js, que actualiza el aviso existente y solo crea uno
+  // cuando no hay ninguno o el anterior se retiro. El motor deja anotado cada resultado (guardado:true).
+  async function finca(propId,accion,opciones){
+    var motor=await LomazPar.motorDePagina(cli());
+    return (await motor.ejecutar([{id:propId,portal:"fincaraiz",accion:accion,opciones:opciones}]))[0];
+  }
+  async function actualizarUno(r,cambios,propId){
     if(r.portal==="fincaraiz"){
-      if(typeof window.publicarEnFincaraiz!=="function") return {ok:false,msg:"Finca Raíz no esta disponible en esta página."};
-      var f=await window.publicarEnFincaraiz(data,propId);
-      return {ok:!!(f&&f.ok),msg:String((f&&f.msg)||"").substring(0,300)};
+      if(!window.LomazPar) return {ok:false,msg:"Finca Raíz no esta disponible en esta página."};
+      var nuevo=r.estado==="nuevo", op={negocioAntes:cambios.negocioAntes,fotosCambiaron:cambios.fotosCambiaron,reactivar:nuevo};
+      var f=await finca(propId,"actualizar",op);
+      if(f.porRevisar && await confirmar("¿Ya existe este aviso en Finca Raíz?",esc(f.mensaje)+"<br><br>Abre Finca Raíz y busca este inmueble. Si ya existe, enviarlo de nuevo lo duplica y usa otro aviso de tu plan.","No existe: enviarlo",true)) f=await finca(propId,"actualizar",Object.assign({forzar:true},op));
+      var proceso=f.estado==="en_proceso"&&!f.sinEnviar;
+      return {ok:f.ok||proceso,proceso:proceso,msg:f.mensaje,guardado:true};
     }
     if(r.portal==="metrocuadrado"){
       if(r.estado==="nuevo" || !window.__LMZ_METRO){
@@ -1819,9 +1834,14 @@ try {
     return {ok:true,msg:""};
   }
 
-  window.lmzActualizarPortalesAlEditar=async function(propId,data){
+  window.lmzActualizarPortalesAlEditar=async function(propId,data,antes){
     var lista=await leer(); window.__LMZ_LISTA=lista;
-    var cands=lista.filter(function(r){ var m=P[r.portal]; if(!(m && m.tipo!=="manual" && activo(r.estado))) return false;
+    var cambios=window.LomazPar?LomazPar.cambiosAlEditar(antes,data):{};
+    // Un aviso de Finca Raíz que existe pero no recibio la ultima actualizacion tambien se vuelve a intentar.
+    function porCorregir(r){ return r.portal==="fincaraiz" && r.estado==="error" && !!r.listing_id && data.estado==="activa"; }
+    // Si Finca Raíz no se envia, queda anotado que sus fotos o su negocio estan atrasados.
+    async function sinEnviarFinca(){ if(window.LomazPar && lista.some(function(r){ return r.portal==="fincaraiz"; })) await finca(propId,"anotar",cambios); }
+    var cands=lista.filter(function(r){ var m=P[r.portal]; if(!(m && m.tipo!=="manual" && (activo(r.estado)||porCorregir(r)))) return false;
       // Metrocuadrado "en proceso" sin codigo de inmueble = rechazado: no se "actualiza", se vuelve a publicar como nuevo (abajo).
       if(r.portal==="metrocuadrado" && enProceso(r.estado) && !window.__LMZ_METRO) return false;
       return true; });
@@ -1830,33 +1850,36 @@ try {
       // Se envia como "nuevo" si no estaba registrado, o si el intento anterior quedo en error / retirado
       // (p. ej. Metrocuadrado rechazado por falta de ubicacion: al marcarlo y guardar se vuelve a enviar).
       var fila=lista.filter(function(r){ return r.portal===p; })[0];
-      var reg=!!fila && activo(fila.estado) && !(p==="metrocuadrado" && enProceso(fila.estado) && !window.__LMZ_METRO);
-      if(cb && cb.checked && !reg) cands.push({portal:p,estado:"nuevo",listing_id:"",property_id:"",task_id:"",url:"",url_publicacion:""});
+      var reg=!!fila && (activo(fila.estado)||porCorregir(fila)) && !(p==="metrocuadrado" && enProceso(fila.estado) && !window.__LMZ_METRO);
+      if(cb && cb.checked && !reg) cands.push({portal:p,estado:"nuevo",existe:p==="fincaraiz"&&!!fila&&!!fila.listing_id&&!retirado(fila.estado),listing_id:"",property_id:"",task_id:"",url:"",url_publicacion:""});
     });
-    if(!cands.length) return;
+    if(!cands.length){ await sinEnviarFinca(); return; }
     var sel=null, auto=false;
     try{ auto=localStorage.getItem(LS_AUTO)==="1"; }catch(_e){}
     if(auto) sel=cands.map(function(r){ return r.portal; });
     else sel=await modalSeleccion(cands);
+    if(!sel || sel.indexOf("fincaraiz")===-1) await sinEnviarFinca();
     if(!sel || !sel.length){ avisar("Cambios guardados en LoMaz Home. No se actualizo ningún portal.","info"); return; }
     var tareas=cands.filter(function(r){ return sel.indexOf(r.portal)!==-1; });
     avisar("Actualizando en paralelo: "+tareas.map(function(r){ return nombre(r.portal); }).join(", ")+"...","info");
     var out=await Promise.allSettled(tareas.map(function(r){
       return (async function(){
-        var res=await actualizarUno(r,data,propId);
+        var res=await actualizarUno(r,cambios,propId);
         // Metrocuadrado responde al instante (acepta o rechaza): si fallo, queda "error" con el motivo y el boton Reintentar.
         // (Antes un rechazo se guardaba como "en_proceso" y el aviso parecia estar publicandose para siempre.)
         var est=res.ok?((r.portal==="proppit")?"publicado_xml_feed":"activo"):((r.portal==="metrocuadrado")?"error":((r.estado==="nuevo")?"en_proceso":r.estado));
-        await registrar(r,est,res.msg);
-        return {portal:r.portal, ok:res.ok, msg:res.msg};
+        if(!res.guardado) await registrar(r,est,res.msg);
+        return {portal:r.portal, ok:res.ok, proceso:res.proceso, msg:res.msg};
       })();
     }));
     var okN=[], errN=[];
     out.forEach(function(x,i){
       var v=(x&&x.value)||{portal:(tareas[i]||{}).portal,ok:false,msg:(x&&x.reason&&x.reason.message)||""};
       var n=nombre(v.portal||"portal");
-      if(x.status==="fulfilled" && v.ok) okN.push(n); else errN.push(n+(v.msg?(" ("+String(v.msg).substring(0,90)+")"):""));
+      if(x.status==="fulfilled" && v.ok) okN.push(n+(v.proceso?" (en proceso)":"")); else errN.push(n+(v.msg?(" ("+String(v.msg).substring(0,320)+")"):""));
     });
+    // Los portales anotan al mismo tiempo: al final se rehace el resumen completo desde el historial.
+    if(tareas.length>1){ try{ await window.sincronizarPortalesDePropiedad(propId); }catch(_e){} }
     var msg="";
     if(okN.length) msg+="Actualizado en: "+okN.join(", ")+". ";
     if(errN.length) msg+="Sin actualizar: "+errN.join(" / ")+".";
