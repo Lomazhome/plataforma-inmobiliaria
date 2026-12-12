@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<meta name="robots" content="noindex,nofollow"/>
+<title>ACM rápido | LoMaz Home</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,500&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="lomaz-acm-motor.js"></script>
+<style>
+/* ===== Tokens LoMaz ===== */
+:root{--navy:#0D1B2E;--navy-2:#162540;--navy-3:#1d2e4d;--gold:#c9a96e;--gold-d:#a07840;--gold-l:#e8d5b0;--line:rgba(255,255,255,.10);--line-strong:rgba(201,169,110,.35);--txt:#f5f1ea;--txt-soft:#a8a29e;--txt-mute:#8d877f;--mal:#f0b4b4;--serif:'Cormorant Garamond',Georgia,serif;--sans:'Inter',system-ui,sans-serif;--expo:cubic-bezier(.16,1,.3,1)}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{overflow-x:clip}
+body{font-family:var(--sans);background:var(--navy);color:var(--txt);min-height:100vh;-webkit-font-smoothing:antialiased;line-height:1.6}
+/* ===== Barra superior (la misma del panel) ===== */
+.topbar{position:fixed;top:0;width:100%;z-index:100;background:linear-gradient(180deg,#0A1626 0%,#0D1B2E 100%);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 24px;height:56px}
+.brand{display:flex;align-items:center;gap:.85rem;text-decoration:none}.brand-svg{width:42px;height:42px;flex-shrink:0}.brand-text{font-family:var(--serif);font-size:1.55rem;font-weight:500;letter-spacing:.5px;line-height:1}.brand-text .lo{color:var(--gold)}.brand-text .ho{color:#fff;font-family:var(--sans);font-size:.78rem;letter-spacing:6px;font-weight:400;display:block;margin-top:2px;text-transform:uppercase}.user-email{font-size:.88rem;color:var(--txt);font-weight:500;line-height:1.2}.user-role{font-size:.8125rem;color:var(--gold);letter-spacing:0;margin-top:2px}.btn-back{background:transparent;border:1px solid var(--line);color:var(--txt-soft);padding:.55rem 1.1rem;border-radius:8px;cursor:pointer;font-size:.82rem;font-weight:500;letter-spacing:.5px;transition:all .25s ease;font-family:var(--sans);text-decoration:none;white-space:nowrap}.btn-back:hover{border-color:var(--gold);color:var(--gold);background:rgba(201,169,110,.05)}
+.logo span{color:#c9a96e}
+.user-info{display:flex;align-items:center;gap:12px}
+.user-avatar{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#c9a96e,#a07840);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.85rem}
+.btn-back{background:transparent;border:1px solid var(--line);color:var(--txt-soft);padding:.55rem 1.1rem;border-radius:8px;cursor:pointer;font-size:.82rem;font-weight:500;letter-spacing:.5px;transition:all .25s ease;font-family:var(--sans);text-decoration:none;white-space:nowrap}.btn-back:hover{border-color:var(--gold);color:var(--gold);background:rgba(201,169,110,.05)}
+/* ===== Página ===== */
+.wrap{max-width:920px;margin:0 auto;padding:104px 24px 96px}
+.cab h1{font-family:var(--serif);font-weight:500;font-size:clamp(2.2rem,6vw,3.4rem);line-height:1.08;letter-spacing:-.01em;text-wrap:balance;max-width:18ch}
+.cab .sub{margin-top:16px;color:var(--txt-soft);font-size:1.0625rem;max-width:58ch;text-wrap:pretty}
+h2{font-family:var(--serif);font-weight:500;font-size:1.875rem;line-height:1.2}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+[hidden]{display:none!important}
+
+/* ===== Formulario ===== */
+.ficha{margin-top:48px;display:grid;grid-template-columns:1fr;gap:24px 24px;max-width:720px}
+.campo{display:block}
+.campo>span,.seg legend{display:block;font-size:.875rem;color:var(--txt-soft);margin-bottom:8px}
+.campo>span i{font-style:normal;color:var(--txt-mute)}
+.campo input,.campo select{width:100%;height:52px;border-radius:12px;border:1px solid var(--line-strong);background:var(--navy-2);color:var(--txt);font:400 16px var(--sans);padding:0 16px;outline:none;transition:border-color .18s ease,background-color .18s ease}
+.campo select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23c9a96e' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 16px center;padding-right:44px}
+.campo input::placeholder{color:var(--txt-mute)}
+.campo input:focus-visible,.campo select:focus-visible{border-color:var(--gold);background-color:var(--navy-3);outline:none}
+.campo input[aria-invalid="true"]{border-color:var(--mal)}
+.seg{border:none;min-width:0}
+.seg .ops{display:flex;gap:8px;flex-wrap:wrap}
+.seg label{position:relative;flex:1 1 0;min-width:44px}
+.seg input{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer;margin:0}
+.seg span{display:flex;align-items:center;justify-content:center;height:52px;padding:0 12px;border-radius:12px;border:1px solid var(--line-strong);background:var(--navy-2);color:var(--txt-soft);font:500 1rem var(--sans);font-variant-numeric:tabular-nums;transition:background-color .15s ease,color .15s ease,border-color .15s ease}
+.seg input:checked+span{background:var(--gold);border-color:var(--gold);color:var(--navy);font-weight:600}
+.seg input:focus-visible+span{outline:2px solid var(--gold);outline-offset:3px}
+.seg.falta span{border-color:var(--mal)}
+.pie-form{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 20px;border-radius:12px;font:600 .9375rem var(--sans);cursor:pointer;text-decoration:none;white-space:nowrap;border:1px solid transparent;transition:background-color .18s ease,border-color .18s ease,color .18s ease,transform .12s var(--expo)}
+.btn:active{transform:scale(.97)}
+.btn-oro{background:var(--gold);color:var(--navy)}
+.btn-linea{background:transparent;border-color:var(--line-strong);color:var(--gold-l)}
+.btn[disabled]{opacity:.55;cursor:default}
+.btn-mini{min-height:44px;padding:0 14px;font-size:.875rem}
+.estado{color:var(--txt-soft);font-size:.9375rem;min-height:1.5em}
+.estado.mal{color:var(--mal)}
+
+/* ===== Las tres fuentes ===== */
+.fuentes{list-style:none;margin-top:48px;border-top:1px solid var(--line);max-width:720px}
+.fuentes li{display:grid;grid-template-columns:20px 1fr auto;gap:12px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line);font-size:.9375rem}
+.fuentes b{font-weight:500}
+.fuentes .que{color:var(--txt-soft);display:block;font-size:.875rem}
+.fuentes .que.mal{color:var(--mal)}
+.marca{width:12px;height:12px;justify-self:center;flex:none}
+.marca.fr{border-radius:50%;background:var(--txt)}
+.marca.mc{background:#8fb4d9}
+.marca.lz{background:var(--gold);transform:rotate(45deg)}
+.gira{width:16px;height:16px;border-radius:50%;border:2px solid var(--line-strong);border-top-color:var(--gold);animation:gira .8s linear infinite}
+@keyframes gira{to{transform:rotate(360deg)}}
+
+/* ===== Resultado ===== */
+#res{margin-top:64px}
+.de-que{color:var(--txt-soft);font-size:.9375rem;margin-top:8px;text-wrap:pretty}
+.cifras{display:grid;grid-template-columns:1fr;gap:24px;margin-top:32px;padding:32px 0;border-top:1px solid var(--line-strong);border-bottom:1px solid var(--line-strong)}
+.cifra span{display:block;font-size:.875rem;color:var(--txt-soft)}
+.cifra b{display:block;font:500 1.75rem/1.2 var(--serif);font-variant-numeric:tabular-nums lining-nums;white-space:nowrap;margin-top:4px}
+.cifra small{display:block;font-size:.875rem;color:var(--txt-soft);font-variant-numeric:tabular-nums;margin-top:4px}
+.cifra.centro b{font-size:clamp(2.4rem,9vw,3.4rem);line-height:1.05;color:var(--gold-l)}
+.muestra{margin-top:16px;font-size:.9375rem;color:var(--txt-soft);max-width:65ch;text-wrap:pretty}
+.muestra b{color:var(--txt);font-weight:600}
+.falta-muestra{margin-top:32px;padding:20px 0;border-top:1px solid var(--line-strong);border-bottom:1px solid var(--line-strong);max-width:65ch}
+.falta-muestra p{color:var(--txt-soft);margin-top:8px}
+
+/* ===== La regla: cada aviso, un punto sobre el precio por m² ===== */
+.regla{margin-top:48px}
+.regla h3,.lista-cab h3{font:500 1.0625rem/1.4 var(--sans)}
+.regla .nota{color:var(--txt-soft);font-size:.875rem;margin-top:4px;max-width:65ch}
+.pistas{position:relative;margin-top:24px;padding:0 8px}
+.banda{position:absolute;top:0;bottom:0;background:rgba(201,169,110,.14);border-left:1px solid var(--gold);border-right:1px solid var(--gold);pointer-events:none}
+.medio{position:absolute;top:0;bottom:0;width:0;border-left:1px dashed var(--gold-l);pointer-events:none}
+.carril{position:relative;padding:8px 0 0}
+.carril .nom{font-size:.8125rem;color:var(--txt-soft);display:flex;align-items:center;gap:8px}
+.carril .via{position:relative;height:36px;border-bottom:1px solid var(--line)}
+.pt{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border:none;padding:0;cursor:pointer;background:var(--txt);transition:transform .15s var(--expo)}
+.pt::after{content:"";position:absolute;inset:-15px}
+.pt.fr{border-radius:50%}
+.pt.mc{background:#8fb4d9}
+.pt.lz{background:var(--gold);transform:rotate(45deg)}
+.pt.mano{border-radius:50%;background:var(--gold-l)}
+.pt.fuera{background:transparent;box-shadow:inset 0 0 0 1.5px var(--txt-mute)}
+.eje{display:flex;justify-content:space-between;gap:8px;margin-top:8px;padding:0 8px;font-size:.8125rem;color:var(--txt-mute);font-variant-numeric:tabular-nums}
+.leyenda{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:16px;font-size:.8125rem;color:var(--txt-soft)}
+.leyenda span{display:inline-flex;align-items:center;gap:8px}
+.leyenda .caja{width:18px;height:12px;background:rgba(201,169,110,.14);border-left:1px solid var(--gold);border-right:1px solid var(--gold)}
+.leyenda .hueco{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--txt-mute)}
+
+/* ===== Lista de comparables ===== */
+.lista-cab{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:64px}
+.palanca{display:inline-flex;align-items:center;gap:10px;font-size:.875rem;color:var(--txt-soft);cursor:pointer;min-height:44px}
+.palanca input,.comp input[type=checkbox]{width:20px;height:20px;accent-color:#c9a96e;cursor:pointer;flex:none}
+.comps{list-style:none;margin-top:16px;border-top:1px solid var(--line)}
+.comp{display:grid;grid-template-columns:28px 1fr;gap:4px 12px;padding:16px 0;border-bottom:1px solid var(--line);scroll-margin-top:88px}
+.comp .marca-fila{display:flex;align-items:flex-start;padding-top:2px;min-height:44px}
+.comp h4{font:500 1rem/1.4 var(--sans);color:var(--txt);text-wrap:pretty}
+.comp .meta{color:var(--txt-soft);font-size:.875rem;margin-top:4px;font-variant-numeric:tabular-nums}
+.comp .meta a{color:var(--gold);text-decoration:underline;text-underline-offset:3px;display:inline-block;padding:6px 0}
+.comp .nums{grid-column:2;display:flex;flex-wrap:wrap;gap:4px 24px;align-items:baseline;margin-top:4px;font-variant-numeric:tabular-nums}
+.comp .nums b{font-weight:600}
+.comp .nums span{color:var(--txt-soft);font-size:.875rem}
+.comp .por{grid-column:2;font-size:.875rem;color:var(--txt-mute)}
+.comp.fuera h4,.comp.fuera .nums b{color:var(--txt-soft)}
+.comp.fuera .por{color:var(--mal)}
+.comp.luz{animation:luz 1.2s ease}
+@keyframes luz{0%{background:rgba(201,169,110,.16)}100%{background:transparent}}
+.quitar{background:none;border:none;color:var(--gold);font:inherit;font-size:.875rem;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:6px 0}
+
+/* ===== Agregar a mano y acciones ===== */
+.mano{margin-top:24px}
+.mano summary{cursor:pointer;color:var(--gold);font:500 .9375rem var(--sans);min-height:44px;display:inline-flex;align-items:center;list-style:none}
+.mano summary::-webkit-details-marker{display:none}
+.mano summary::before{content:"+";display:inline-block;width:20px;font-size:1.2rem;line-height:1}
+.mano[open] summary::before{content:"–"}
+.mano .cuadro{display:grid;grid-template-columns:1fr;gap:16px;margin-top:16px;max-width:720px}
+.acciones{display:flex;gap:12px;flex-wrap:wrap;margin-top:48px}
+.letra-chica{margin-top:32px;color:var(--txt-mute);font-size:.8125rem;max-width:70ch;text-wrap:pretty}
+.letra-chica p+p{margin-top:8px}
+
+@media (min-width:640px){
+  .ficha{grid-template-columns:1fr 1fr}
+  .ancho{grid-column:1/-1}
+  .cifras{grid-template-columns:1fr 1.5fr 1fr;align-items:end;gap:32px}
+  .cifra:last-child{text-align:right}
+  .cifra.centro{text-align:center}
+  .comp{grid-template-columns:28px 1fr auto}
+  .comp .nums{grid-column:3;grid-row:1;flex-direction:column;align-items:flex-end;gap:2px;margin-top:0;text-align:right}
+  .comp .por{grid-column:2/-1}
+  .mano .cuadro{grid-template-columns:2fr 1fr 1fr auto;align-items:end}
+}
+@media (max-width:639px){
+  .cifra.centro{order:-1}
+  .pie-form .btn,.acciones .btn{width:100%}
+}
+@media (hover:hover) and (pointer:fine){
+  .btn-oro:hover{background:var(--gold-l)}
+  .btn-linea:hover{border-color:var(--gold);color:var(--txt)}
+  .pt:hover{transform:scale(1.35)}
+  .pt.lz:hover{transform:rotate(45deg) scale(1.35)}
+  .comp .meta a:hover,.quitar:hover,.mano summary:hover{color:var(--gold-l)}
+  .seg label:hover span{border-color:var(--gold)}
+}
+@media (prefers-reduced-motion:reduce){
+  .btn:active{transform:none}
+  .pt{transition:none}
+  .comp.luz{animation:none}
+  .gira{animation-duration:2.4s}
+}
+</style>
+<link rel="stylesheet" href="lomaz-panel.css"/>
+</head>
+<body>
+<div class="topbar"><a href="index.html" class="brand"><svg class="brand-svg" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" fill="none"><path d="M30 55 L30 85 L70 85 L70 55" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/><path d="M22 58 L50 30 L78 58" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M45 35 L45 22" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/><path d="M44 85 L44 70 L52 70 L52 85" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/><path d="M82 55 Q83 65 84 75 Q85 82 86 88" stroke="#c9a96e" stroke-width="1.2" stroke-linecap="round"/><path d="M84 60 L80 62 M84 65 L88 67 M85 70 L81 72 M85 75 L89 77 M86 80 L82 82" stroke="#c9a96e" stroke-width="1" stroke-linecap="round"/></svg><div class="brand-text"><span class="lo">LoMaz</span><span class="ho">Home</span></div></a><div class="user-info"><a href="dashboard.html" class="btn-back">← Dashboard</a><div style="position:relative"><div class="user-avatar" id="topAvatar" title="Perfil" style="cursor:pointer">?</div><div id="topAvatarMenu" style="display:none;position:absolute;right:0;top:48px;background:#122036;border:1px solid rgba(201,169,110,.25);border-radius:12px;min-width:210px;box-shadow:0 8px 30px rgba(0,0,0,.45);overflow:hidden;z-index:9999"><div style="padding:.9rem 1.1rem;border-bottom:1px solid rgba(201,169,110,.25)"><div id="topEmail" style="font-size:.9rem;color:#f5f1ea;font-weight:600;white-space:nowrap">&nbsp;</div><div id="topRole" style="font-size:.8125rem;color:#c9a96e;letter-spacing:0;margin-top:2px">&nbsp;</div></div><a href="perfil-asesor.html" style="display:block;padding:.75rem 1.1rem;color:#e8e8ea;text-decoration:none;font-size:.88rem">Mi Perfil</a><a href="mis-propiedades.html" style="display:block;padding:.75rem 1.1rem;color:#e8e8ea;text-decoration:none;font-size:.88rem;border-top:1px solid rgba(255,255,255,.06)">Mis Propiedades</a><a href="clientes.html" style="display:block;padding:.75rem 1.1rem;color:#e8e8ea;text-decoration:none;font-size:.88rem;border-top:1px solid rgba(255,255,255,.06)">Clientes</a><a href="#" id="topLogoutBtn" style="display:block;padding:.75rem 1.1rem;color:#e57373;text-decoration:none;font-size:.88rem;border-top:1px solid rgba(255,255,255,.06)">Cerrar Sesión</a></div></div><script>(function(){function fmtRol(r){if(!r)return"Usuario";var map={admin:"Administrador",administrador:"Administrador",coordinador:"Coordinador",asesor:"Asesor Inmobiliario",asesor_inmobiliario:"Asesor Inmobiliario",externo:"Externo"};var k=String(r).toLowerCase();return map[k]||(r.charAt(0).toUpperCase()+r.slice(1));}async function fillTop(){try{var s=(await sb.auth.getSession()).data.session;if(!s)return;var email=s.user.email||"";var av=document.getElementById("topAvatar");if(av&&email)av.textContent=email.charAt(0).toUpperCase();var r=await sb.from("perfiles_usuarios").select("nombre_completo,rol_id,roles(nombre)").eq("id",s.user.id).single();var p=r.data;if(p){var nombre=(p.nombre_completo||"").trim();if(nombre){document.getElementById("topEmail").textContent=nombre;if(av)av.textContent=nombre.charAt(0).toUpperCase();}var rn=p.roles&&p.roles.nombre?p.roles.nombre:null;document.getElementById("topRole").textContent=fmtRol(rn);}}catch(e){}}(function w(){if(typeof sb!=='undefined'&&sb&&sb.from){fillTop();}else{setTimeout(w,150);}})();var av=document.getElementById("topAvatar"),mn=document.getElementById("topAvatarMenu");if(av){av.addEventListener("click",function(e){e.stopPropagation();mn.style.display=(mn.style.display==="none")?"block":"none";});document.addEventListener("click",function(){mn.style.display="none";});}var lo=document.getElementById("topLogoutBtn");if(lo){lo.addEventListener("click",function(e){e.preventDefault();try{Object.keys(localStorage).filter(function(x){return /sb-.*-auth-token/.test(x)}).forEach(function(x){localStorage.removeItem(x);});}catch(_){}window.location.href="login.html";});}})();</script></div></div>
+<main class="wrap">
+  <header class="cab">
+    <h1>El valor de un inmueble, en un minuto</h1>
+    <p class="sub">Escribe la dirección, el área y el estrato. La plataforma busca avisos publicados en Finca Raíz, en Metrocuadrado y en el inventario de LoMaz Home, y calcula el rango de valor.</p>
+  </header>
+
+  <form class="ficha" id="ficha" novalidate>
+    <fieldset class="seg" id="segOp">
+      <legend>Negocio</legend>
+      <div class="ops">
+        <label><input type="radio" name="op" value="venta" checked/><span>Venta</span></label>
+        <label><input type="radio" name="op" value="arriendo"/><span>Arriendo</span></label>
+      </div>
+    </fieldset>
+    <label class="campo"><span>Tipo de inmueble</span>
+      <select id="tipo">
+        <option value="apartamento">Apartamento</option>
+        <option value="casa">Casa</option>
+        <option value="apartaestudio">Apartaestudio</option>
+      </select>
+    </label>
+    <label class="campo ancho"><span>Dirección</span>
+      <input type="text" id="dir" maxlength="120" autocomplete="off" placeholder="Carrera 101 # 151-33"/>
+    </label>
+    <label class="campo ancho"><span>Barrio o conjunto <i>· opcional, afina la búsqueda</i></span>
+      <input type="text" id="barrio" maxlength="60" autocomplete="off" placeholder="Suba Pinar"/>
+    </label>
+    <label class="campo"><span>Área (m²)</span>
+      <input type="text" id="area" inputmode="decimal" maxlength="8" autocomplete="off" placeholder="62,5"/>
+    </label>
+    <fieldset class="seg" id="segEstrato">
+      <legend>Estrato</legend>
+      <div class="ops">
+        <label><input type="radio" name="estrato" value="1"/><span>1</span></label>
+        <label><input type="radio" name="estrato" value="2"/><span>2</span></label>
+        <label><input type="radio" name="estrato" value="3"/><span>3</span></label>
+        <label><input type="radio" name="estrato" value="4"/><span>4</span></label>
+        <label><input type="radio" name="estrato" value="5"/><span>5</span></label>
+        <label><input type="radio" name="estrato" value="6"/><span>6</span></label>
+      </div>
+    </fieldset>
+    <div class="pie-form ancho">
+      <button type="submit" class="btn btn-oro" id="buscar">Busca comparables</button>
+      <p class="estado" id="fEstado" aria-live="polite"></p>
+    </div>
+  </form>
+
+  <ul class="fuentes" id="fuentes" hidden aria-live="polite"></ul>
+
+  <section id="res" hidden aria-labelledby="resTitulo">
+    <h2 id="resTitulo">Rango de valor</h2>
+    <p class="de-que" id="deQue"></p>
+
+    <div class="cifras" id="cifras">
+      <div class="cifra"><span id="lMin">Piso de negociación</span><b id="vMin"></b></div>
+      <div class="cifra centro"><span id="lCom">Valor comercial estimado</span><b id="vCom"></b><small id="vM2"></small></div>
+      <div class="cifra"><span id="lMax">Precio de salida</span><b id="vMax"></b></div>
+    </div>
+    <div class="falta-muestra" id="faltaMuestra" hidden>
+      <h3 id="faltaTitulo"></h3>
+      <p>Agrega un comparable a mano, incluye los avisos de otros estratos o vuelve a buscar escribiendo el barrio.</p>
+    </div>
+    <p class="muestra" id="muestra"></p>
+
+    <div class="regla" id="regla">
+      <h3>Dónde cae cada aviso</h3>
+      <p class="nota" id="reglaNota"></p>
+      <div class="pistas" id="pistas"></div>
+      <div class="eje" id="eje"></div>
+      <div class="leyenda">
+        <span><i class="caja"></i>Rango de valor</span>
+        <span><i class="hueco"></i>Aviso fuera de la muestra</span>
+      </div>
+    </div>
+
+    <div class="lista-cab">
+      <h3 id="listaTitulo">Comparables</h3>
+      <label class="palanca"><input type="checkbox" id="otrosEstratos"/>Incluye avisos de otros estratos</label>
+    </div>
+    <ul class="comps" id="comps"></ul>
+
+    <details class="mano" id="mano">
+      <summary>Agrega un comparable a mano</summary>
+      <div class="cuadro">
+        <label class="campo"><span>Referencia</span><input type="text" id="mRef" maxlength="90" autocomplete="off" placeholder="Aviso de ventana, conjunto Ikona 167"/></label>
+        <label class="campo"><span id="mPrecioL">Precio (COP)</span><input type="text" id="mPrecio" inputmode="numeric" maxlength="18" autocomplete="off" placeholder="$ 350.000.000"/></label>
+        <label class="campo"><span>Área (m²)</span><input type="text" id="mArea" inputmode="decimal" maxlength="8" autocomplete="off" placeholder="60"/></label>
+        <button type="button" class="btn btn-linea" id="mAgregar">Agrega el comparable</button>
+      </div>
+      <p class="estado" id="mEstado" aria-live="polite"></p>
+    </details>
+
+    <div class="acciones">
+      <button type="button" class="btn btn-oro" id="copiar">Copia el resumen</button>
+      <button type="button" class="btn btn-linea" id="alCompleto">Pasa los datos al ACM completo</button>
+    </div>
+    <p class="estado" id="aEstado" aria-live="polite"></p>
+
+    <div class="letra-chica" id="letraChica"></div>
+  </section>
+</main>
+
+<script>
+/* ============================================================
+   ACM rápido — cómo funciona esta página
+   1. El asesor escribe pocos datos: negocio, tipo, dirección, área y estrato.
+   2. La página le pide a api/acm-comparables.js los avisos de Finca Raíz y de
+      Metrocuadrado (dos llamadas al tiempo) y lee el inventario activo de LoMaz
+      Home en Supabase, filtrado por la misma zona.
+   3. lomaz-acm-motor.js calcula el valor por m² de cada aviso, descarta los que
+      no sirven y saca el rango. El asesor puede quitar avisos, incluir otros
+      estratos o agregar uno a mano, y todo se recalcula al instante.
+   4. El último análisis queda guardado en este navegador (no en la base de datos).
+   ============================================================ */
+var sb = supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
+var CLAVE_BORRADOR = 'lomaz_acm_rapido_v1';
+var CLAVE_ACM_COMPLETO = 'lomaz_acm_calc_v1';   // borrador del ACM completo de calculadora.html#acm
+var FUENTES = {
+  fincaraiz:     { n: 'Finca Raíz',    c: 'fr' },
+  metrocuadrado: { n: 'Metrocuadrado', c: 'mc' },
+  lomaz:         { n: 'LoMaz Home',    c: 'lz' },
+  mano:          { n: 'Agregados a mano', c: 'mano' }
+};
+var TIPO_N = { apartamento: 'Apartamento', casa: 'Casa', apartaestudio: 'Apartaestudio' };
+var S = { sujeto: null, comps: [], fuentes: {}, barrios: [], zona: '', otrosEstratos: false, fecha: null };
+var usuario = null, token = '', buscando = false, serie = 0;
+
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function uid(){ return 'c' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36); }
+// «62,5» o «62.5» → 62.5
+function dec(v){ var s = String(v == null ? '' : v).trim().replace(/\s|m²|m2/gi, ''); if(!s) return 0; var c = s.lastIndexOf(','), p = s.lastIndexOf('.'); if(c > -1 && p > -1){ s = c > p ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, ''); } else if(c > -1){ s = s.replace(',', '.'); } return parseFloat(s) || 0; }
+function pesos(v){ return parseInt(String(v == null ? '' : v).replace(/\D/g, ''), 10) || 0; }
+function redondo(n, paso){ return Math.round(n / paso) * paso; }
+function cop(n){ return '$ ' + Math.round(n).toLocaleString('es-CO'); }
+function m2txt(n){ return Number(n).toLocaleString('es-CO', { maximumFractionDigits: 2 }) + ' m²'; }
+function pct(n){ return (n * 100).toLocaleString('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' %'; }
+function plural(n, uno, varios){ return n + ' ' + (n === 1 ? uno : varios); }
+function esVenta(){ return !S.sujeto || S.sujeto.operacion !== 'arriendo'; }
+// Las cifras grandes se muestran redondeadas: nadie negocia con pesos sueltos
+function pasoValor(){ return esVenta() ? 100000 : 10000; }
+function pasoM2(){ return esVenta() ? 10000 : 100; }
+
+/* ---------- 1. Leer el formulario ---------- */
+function radio(nombre){ var r = document.querySelector('input[name="' + nombre + '"]:checked'); return r ? r.value : ''; }
+function leerFicha(){
+  var su = { operacion: radio('op') || 'venta', tipo: $('tipo').value, direccion: $('dir').value.trim(), barrio: $('barrio').value.trim(), area: dec($('area').value), estrato: parseInt(radio('estrato'), 10) || 0 };
+  var falta = '';
+  $('dir').removeAttribute('aria-invalid'); $('area').removeAttribute('aria-invalid'); $('segEstrato').classList.remove('falta');
+  if(su.direccion.length < 5 && su.barrio.length < 3){ falta = 'Escribe la dirección del inmueble.'; $('dir').setAttribute('aria-invalid', 'true'); $('dir').focus(); }
+  else if(!(su.area >= 12 && su.area <= 5000)){ falta = 'Escribe el área en metros cuadrados.'; $('area').setAttribute('aria-invalid', 'true'); $('area').focus(); }
+  else if(!su.estrato){ falta = 'Elige el estrato.'; $('segEstrato').classList.add('falta'); }
+  return { su: su, falta: falta };
+}
+function llenarFicha(su){
+  if(!su) return;
+  var op = document.querySelector('input[name="op"][value="' + su.operacion + '"]'); if(op) op.checked = true;
+  $('tipo').value = su.tipo || 'apartamento'; $('dir').value = su.direccion || ''; $('barrio').value = su.barrio || '';
+  $('area').value = su.area ? String(su.area).replace('.', ',') : '';
+  var e = document.querySelector('input[name="estrato"][value="' + su.estrato + '"]'); if(e) e.checked = true;
+}
+
+/* ---------- 2. Buscar en las tres fuentes ---------- */
+function esperar(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+
+async function pedirPortal(portal, su, intento){
+  var r, datos = null;
+  try{
+    r = await fetch('/api/acm-comparables', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ portal: portal, operacion: su.operacion, tipo: su.tipo, direccion: su.direccion, barrio: su.barrio, area: su.area, estrato: su.estrato }) });
+    try{ datos = await r.json(); }catch(e){ datos = null; }
+  }catch(e){ return { ok: false, mensaje: 'No hubo conexión con la plataforma. Revisa el internet y reintenta.' }; }
+  if(datos && datos.ok) return datos;
+  // Un solo reintento automático cuando el servidor lo pide (Claude saturado o límite de solicitudes)
+  if(datos && datos.reintentar && datos.esperar && !intento){ await esperar(datos.esperar * 1000); return pedirPortal(portal, su, 1); }
+  return { ok: false, mensaje: (datos && datos.mensaje) || ('La plataforma respondió con un error (' + (r ? r.status : 'sin respuesta') + ').') };
+}
+
+async function buscarPortal(portal, miSerie){
+  S.fuentes[portal] = { estado: 'buscando' }; pintarFuentes();
+  var d = await pedirPortal(portal, S.sujeto);
+  if(miSerie !== serie) return;   // el asesor lanzó otra búsqueda: esta respuesta ya no cuenta
+  S.comps = S.comps.filter(function(c){ return c.fuente !== portal; });
+  if(!d.ok){ S.fuentes[portal] = { estado: 'error', mensaje: d.mensaje }; }
+  else{
+    d.comparables.forEach(function(c){ c.id = uid(); c.incluido = true; S.comps.push(c); });
+    (d.barrios || []).forEach(function(b){ if(S.barrios.indexOf(b) < 0) S.barrios.push(b); });
+    if(d.zona && !S.zona) S.zona = d.zona;
+    S.fuentes[portal] = { estado: d.comparables.length ? 'ok' : 'vacio', n: d.comparables.length };
+  }
+  pintarTodo();
+}
+
+// Inventario activo de LoMaz Home en la misma zona, del mismo tipo y negocio
+async function buscarLomaz(miSerie){
+  S.fuentes.lomaz = { estado: 'buscando' }; pintarFuentes();
+  var zona = S.barrios.slice(); if(S.sujeto.barrio) zona.push(S.sujeto.barrio);
+  var r;
+  try{
+    r = await sb.from('propiedades').select('id,titulo,barrio,precio,estrato,area_privada,area_construida,m2_construccion,area_total,habitaciones,banos,parqueaderos,garajes')
+      .eq('estado', 'activa').eq('tipo_operacion', S.sujeto.operacion).eq('tipo_propiedad', S.sujeto.tipo);
+  }catch(e){ r = { error: e }; }
+  if(miSerie !== serie) return;
+  S.comps = S.comps.filter(function(c){ return c.fuente !== 'lomaz'; });
+  if(r.error){ S.fuentes.lomaz = { estado: 'error', mensaje: 'No se pudo leer el inventario de LoMaz Home.' }; pintarTodo(); return; }
+  if(!zona.length){ S.fuentes.lomaz = { estado: 'vacio', mensaje: 'Sin la zona no se puede cruzar el inventario. Escribe el barrio y vuelve a buscar.' }; pintarTodo(); return; }
+  var n = 0;
+  (r.data || []).forEach(function(p){
+    var area = Number(p.area_privada) || Number(p.area_construida) || Number(p.m2_construccion) || Number(p.area_total) || 0;
+    if(!(Number(p.precio) > 0) || !(area > 0) || !LomazACM.mismoBarrio(p.barrio, zona)) return;
+    n++;
+    S.comps.push({ id: uid(), incluido: true, fuente: 'lomaz', titulo: p.titulo || (TIPO_N[S.sujeto.tipo] + ' en ' + (p.barrio || 'inventario LoMaz')), url: 'propiedad-publica.html?id=' + encodeURIComponent(p.id),
+      precio: Number(p.precio), area: area, estrato: p.estrato || null, barrio: p.barrio || '', habitaciones: p.habitaciones || null, banos: p.banos || null, garajes: p.parqueaderos || p.garajes || null, antiguedad: null });
+  });
+  S.fuentes.lomaz = { estado: n ? 'ok' : 'vacio', n: n };
+  pintarTodo();
+}
+
+async function buscarTodo(){
+  var f = leerFicha();
+  $('fEstado').className = 'estado' + (f.falta ? ' mal' : ''); $('fEstado').textContent = f.falta;
+  if(f.falta || buscando) return;
+  try{ var s = await sb.auth.getSession(); token = (s && s.data && s.data.session) ? s.data.session.access_token : ''; }catch(e){ token = ''; }
+  if(!token){ window.location.href = 'login.html'; return; }
+  buscando = true; serie++;
+  var miSerie = serie, aMano = S.comps.filter(function(c){ return c.fuente === 'mano'; });
+  S = { sujeto: f.su, comps: aMano, fuentes: {}, barrios: [], zona: '', otrosEstratos: $('otrosEstratos').checked, fecha: new Date().toISOString() };
+  $('buscar').disabled = true; $('buscar').textContent = 'Buscando';
+  $('fEstado').textContent = 'Puede tardar hasta un minuto.';
+  $('fuentes').hidden = false; pintarTodo();
+  await Promise.all([buscarPortal('fincaraiz', miSerie), buscarPortal('metrocuadrado', miSerie)]);
+  if(miSerie === serie) await buscarLomaz(miSerie);
+  if(miSerie !== serie) return;
+  buscando = false; $('buscar').disabled = false; $('buscar').textContent = 'Busca comparables'; $('fEstado').textContent = '';
+  pintarTodo();
+  if(S.comps.length){ $('res').scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }
+}
+
+async function reintentar(fuente){
+  if(buscando || !S.sujeto) return;
+  try{ var s = await sb.auth.getSession(); token = (s && s.data && s.data.session) ? s.data.session.access_token : ''; }catch(e){ token = ''; }
+  if(!token){ window.location.href = 'login.html'; return; }
+  buscando = true; $('buscar').disabled = true;
+  if(fuente === 'lomaz') await buscarLomaz(serie); else { await buscarPortal(fuente, serie); await buscarLomaz(serie); }
+  buscando = false; $('buscar').disabled = false; pintarTodo();
+}
+
+/* ---------- 3. Pintar ---------- */
+function pintarFuentes(){
+  var h = '';
+  ['fincaraiz', 'metrocuadrado', 'lomaz'].forEach(function(k){
+    var f = S.fuentes[k]; if(!f) return;
+    var que = '', mal = false, boton = '';
+    if(f.estado === 'buscando') que = k === 'lomaz' ? 'Cruzando el inventario' : 'Buscando avisos';
+    else if(f.estado === 'ok') que = plural(f.n, 'aviso encontrado', 'avisos encontrados');
+    else if(f.estado === 'vacio') que = f.mensaje || 'Sin avisos parecidos en esta zona';
+    else { que = f.mensaje || 'No se pudo consultar.'; mal = true; boton = '<button type="button" class="btn btn-linea btn-mini" data-reintentar="' + k + '">Reintenta</button>'; }
+    h += '<li>' + (f.estado === 'buscando' ? '<i class="gira" aria-hidden="true"></i>' : '<i class="marca ' + FUENTES[k].c + '" aria-hidden="true"></i>') +
+      '<div><b>' + FUENTES[k].n + '</b><span class="que' + (mal ? ' mal' : '') + '">' + esc(que) + '</span></div>' + boton + '</li>';
+  });
+  $('fuentes').innerHTML = h;
+  $('fuentes').hidden = !h;
+}
+
+function etiquetaEstado(r){
+  if(r.estado === 'util') return 'En la muestra';
+  return r.motivo;
+}
+
+function pintarResultado(){
+  var hay = S.sujeto && S.comps.length > 0;
+  $('res').hidden = !hay;
+  if(!hay) return;
+  var su = S.sujeto, E = LomazACM.evaluar(su, S.comps, { otrosEstratos: S.otrosEstratos });
+  S._E = E;
+  var venta = esVenta();
+
+  $('resTitulo').textContent = venta ? 'Rango de valor' : 'Rango de canon';
+  $('deQue').textContent = TIPO_N[su.tipo] + ' en ' + su.operacion + ' · ' + m2txt(su.area) + ' · estrato ' + su.estrato + (S.zona ? ' · ' + S.zona : (su.barrio ? ' · ' + su.barrio : ''));
+  $('lMin').textContent = venta ? 'Piso de negociación' : 'Canon mínimo';
+  $('lCom').textContent = venta ? 'Valor comercial estimado' : 'Canon de mercado estimado';
+  $('lMax').textContent = venta ? 'Precio de salida' : 'Canon de salida';
+  $('mPrecioL').textContent = venta ? 'Precio (COP)' : 'Canon mensual (COP)';
+  $('alCompleto').hidden = !venta;
+
+  $('cifras').hidden = !E.ok; $('faltaMuestra').hidden = E.ok; $('regla').hidden = !E.ok;
+  if(E.ok){
+    $('vMin').textContent = cop(redondo(E.vmin, pasoValor()));
+    $('vCom').textContent = cop(redondo(E.vcom, pasoValor()));
+    $('vMax').textContent = cop(redondo(E.vmax, pasoValor()));
+    $('vM2').textContent = cop(redondo(E.prom, pasoM2())) + ' por m²';
+    var porFuente = {}; E.comps.forEach(function(c){ if(c.r.estado === 'util') porFuente[c.fuente] = (porFuente[c.fuente] || 0) + 1; });
+    var reparto = Object.keys(FUENTES).filter(function(k){ return porFuente[k]; }).map(function(k){ return FUENTES[k].n + ' ' + porFuente[k]; }).join(', ');
+    $('muestra').innerHTML = 'Muestra de <b>' + plural(E.utiles, 'aviso', 'avisos') + '</b> de ' + E.total + ' (' + esc(reparto) + '). Coeficiente de variación <b>' + pct(E.cv) + '</b>: ' +
+      (E.homogenea ? 'muestra homogénea, por debajo del 7,5 % que pide la Resolución 620 de 2008 del IGAC.' : 'muestra poco homogénea, por encima del 7,5 % que pide la Resolución 620 de 2008 del IGAC. Quita los avisos que menos se parezcan antes de dar una cifra.');
+    pintarRegla(E);
+  }else{
+    $('faltaTitulo').textContent = 'Hay ' + plural(E.utiles, 'aviso útil', 'avisos útiles') + ' y se necesitan ' + E.minimo;
+    $('muestra').textContent = '';
+  }
+
+  // Lista: primero los que están en la muestra, luego los apartados; dentro de cada grupo, por valor del m²
+  var orden = E.comps.slice().sort(function(a, b){ var ua = a.r.estado === 'util' ? 0 : 1, ub = b.r.estado === 'util' ? 0 : 1; return ua - ub || a.r.m2 - b.r.m2; });
+  $('listaTitulo').textContent = plural(E.total, 'comparable', 'comparables');
+  $('comps').innerHTML = orden.map(function(c){
+    var r = c.r, fuera = r.estado !== 'util', f = FUENTES[c.fuente] || FUENTES.mano;
+    var datos = [];
+    if(c.barrio) datos.push(esc(c.barrio));
+    if(r.area) datos.push(m2txt(r.area));
+    if(c.estrato) datos.push('estrato ' + c.estrato); else if(c.fuente !== 'mano') datos.push('estrato sin dato');
+    if(c.habitaciones) datos.push(plural(c.habitaciones, 'hab.', 'hab.'));
+    if(c.garajes) datos.push(plural(c.garajes, 'garaje', 'garajes'));
+    var enlace = c.url ? ' · <a href="' + esc(c.url) + '" target="_blank" rel="noopener noreferrer">Abre el aviso</a>' : '';
+    var quitar = c.fuente === 'mano' ? ' · <button type="button" class="quitar" data-borrar="' + c.id + '">Bórralo</button>' : '';
+    return '<li class="comp' + (fuera ? ' fuera' : '') + '" id="fila-' + c.id + '">' +
+      '<div class="marca-fila"><input type="checkbox" data-incluir="' + c.id + '"' + (c.incluido === false ? '' : ' checked') + ' aria-label="Incluir en la muestra: ' + esc(c.titulo || f.n) + '"/></div>' +
+      '<div><h4>' + esc(c.titulo || 'Comparable') + '</h4><p class="meta">' + f.n + (datos.length ? ' · ' + datos.join(' · ') : '') + enlace + quitar + '</p></div>' +
+      '<div class="nums"><b>' + (r.precio ? cop(r.precio) : 'Sin precio') + '</b>' + (r.m2 ? '<span>' + cop(redondo(r.m2, pasoM2() / 10)) + ' por m² ajustado</span>' : '') + '</div>' +
+      '<p class="por">' + esc(etiquetaEstado(r)) + '</p></li>';
+  }).join('');
+
+  var hoy = S.fecha ? new Date(S.fecha) : new Date();
+  $('letraChica').innerHTML =
+    '<p>' + (venta ? 'Cada precio de aviso se baja un 5 % por negociación, igual que en el ACM completo.' : 'En arriendo se toma el canon publicado, sin administración.') +
+    ' El valor por m² se ajusta por la diferencia de área con el inmueble estudiado y se apartan los avisos con más del 30 % de diferencia de área, los de otro estrato y los valores atípicos. El rango es el promedio más y menos una desviación estándar.</p>' +
+    '<p>Avisos consultados el ' + hoy.toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' }) + '. Los portales cambian todos los días: abre cada aviso para confirmar que sigue publicado antes de citarlo. Esto es una estimación de mercado con precios de oferta, no un avalúo.</p>';
+}
+
+// La regla: tres carriles (uno por fuente) sobre el mismo eje de precio por m²; la franja dorada es el rango
+function pintarRegla(E){
+  var con = E.comps.filter(function(c){ return c.r.m2 > 0; });
+  var vals = con.map(function(c){ return c.r.m2; }).concat([E.linf, E.lsup]);
+  var min = Math.min.apply(null, vals), max = Math.max.apply(null, vals), margen = (max - min) * 0.04 || max * 0.04;
+  min -= margen; max += margen;
+  var x = function(v){ return Math.max(0, Math.min(100, (v - min) / (max - min) * 100)); };
+  var h = '<div class="banda" style="left:calc(8px + (100% - 16px) * ' + (x(E.linf) / 100) + ');width:calc((100% - 16px) * ' + ((x(E.lsup) - x(E.linf)) / 100) + ')"></div>' +
+          '<div class="medio" style="left:calc(8px + (100% - 16px) * ' + (x(E.prom) / 100) + ')"></div>';
+  Object.keys(FUENTES).forEach(function(k){
+    var suyos = con.filter(function(c){ return c.fuente === k; });
+    if(!suyos.length && (k === 'mano' || !S.fuentes[k])) return;
+    h += '<div class="carril"><div class="nom"><i class="marca ' + FUENTES[k].c + '" aria-hidden="true"></i>' + FUENTES[k].n + (suyos.length ? '' : ' · sin avisos') + '</div><div class="via">' +
+      suyos.map(function(c){
+        var fuera = c.r.estado !== 'util';
+        var t = (c.titulo || FUENTES[k].n) + ': ' + cop(redondo(c.r.m2, pasoM2() / 10)) + ' por m²' + (fuera ? ' (' + c.r.motivo + ')' : '');
+        return '<button type="button" class="pt ' + FUENTES[k].c + (fuera ? ' fuera' : '') + '" style="left:' + x(c.r.m2).toFixed(2) + '%" data-ir="' + c.id + '" title="' + esc(t) + '" aria-label="' + esc(t) + '"></button>';
+      }).join('') + '</div></div>';
+  });
+  $('pistas').innerHTML = h;
+  $('eje').innerHTML = '<span>' + cop(redondo(min, pasoM2())) + '</span><span>promedio ' + cop(redondo(E.prom, pasoM2())) + ' por m²</span><span>' + cop(redondo(max, pasoM2())) + '</span>';
+  $('reglaNota').textContent = 'Cada punto es un aviso, ubicado por su precio por m² ya ajustado. La franja dorada va de ' + cop(redondo(E.linf, pasoM2())) + ' a ' + cop(redondo(E.lsup, pasoM2())) + ' por m². Toca un punto para ir a su aviso.';
+}
+
+function pintarTodo(){ pintarFuentes(); pintarResultado(); guardar(); }
+
+/* ---------- 4. Borrador en este navegador ---------- */
+function guardar(){
+  try{
+    if(!S.sujeto) return;
+    var fuentes = {}; Object.keys(S.fuentes).forEach(function(k){ var f = S.fuentes[k]; if(f.estado !== 'buscando') fuentes[k] = f; });
+    var comps = S.comps.map(function(c){ var o = {}; for(var k in c) if(k !== 'r') o[k] = c[k]; return o; });
+    localStorage.setItem(CLAVE_BORRADOR, JSON.stringify({ sujeto: S.sujeto, comps: comps, fuentes: fuentes, barrios: S.barrios, zona: S.zona, otrosEstratos: S.otrosEstratos, fecha: S.fecha }));
+  }catch(e){}
+}
+function recuperar(){
+  try{
+    var d = JSON.parse(localStorage.getItem(CLAVE_BORRADOR) || 'null');
+    if(!d || !d.sujeto || !Array.isArray(d.comps)) return;
+    S = { sujeto: d.sujeto, comps: d.comps, fuentes: d.fuentes || {}, barrios: d.barrios || [], zona: d.zona || '', otrosEstratos: !!d.otrosEstratos, fecha: d.fecha || null };
+    llenarFicha(S.sujeto); $('otrosEstratos').checked = S.otrosEstratos;
+    pintarFuentes(); pintarResultado();
+  }catch(e){}
+}
+
+/* ---------- 5. Acciones ---------- */
+function resumen(){
+  var E = S._E, su = S.sujeto; if(!E || !E.ok) return '';
+  var venta = esVenta(), porFuente = {};
+  E.comps.forEach(function(c){ if(c.r.estado === 'util') porFuente[c.fuente] = (porFuente[c.fuente] || 0) + 1; });
+  var reparto = Object.keys(FUENTES).filter(function(k){ return porFuente[k]; }).map(function(k){ return FUENTES[k].n + ' ' + porFuente[k]; }).join(', ');
+  var hoy = (S.fecha ? new Date(S.fecha) : new Date()).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' });
+  return [
+    'ACM rápido · ' + TIPO_N[su.tipo] + ' en ' + su.operacion,
+    (su.direccion || su.barrio) + ' · ' + m2txt(su.area) + ' · estrato ' + su.estrato + (S.zona ? ' · ' + S.zona : ''),
+    '',
+    (venta ? 'Valor comercial estimado: ' : 'Canon de mercado estimado: ') + cop(redondo(E.vcom, pasoValor())) + ' (' + cop(redondo(E.prom, pasoM2())) + ' por m²)',
+    (venta ? 'Piso de negociación: ' : 'Canon mínimo: ') + cop(redondo(E.vmin, pasoValor())),
+    (venta ? 'Precio de salida: ' : 'Canon de salida: ') + cop(redondo(E.vmax, pasoValor())),
+    '',
+    'Muestra: ' + plural(E.utiles, 'aviso', 'avisos') + ' (' + reparto + '), coeficiente de variación ' + pct(E.cv) + '.',
+    'Estimación de mercado con avisos consultados el ' + hoy + '. No es un avalúo.'
+  ].join('\n').replace(/ /g, ' ');
+}
+async function copiar(){
+  var t = resumen(), e = $('aEstado');
+  if(!t){ e.className = 'estado mal'; e.textContent = 'Todavía no hay un rango para copiar: faltan avisos útiles.'; return; }
+  var ok = false;
+  try{ await navigator.clipboard.writeText(t); ok = true; }
+  catch(_){ try{ var a = document.createElement('textarea'); a.value = t; a.style.position = 'fixed'; a.style.opacity = '0'; document.body.appendChild(a); a.select(); ok = document.execCommand('copy'); a.remove(); }catch(__){ ok = false; } }
+  e.className = 'estado' + (ok ? '' : ' mal'); e.textContent = ok ? 'Resumen copiado. Pégalo donde lo necesites.' : 'El navegador no dejó copiar. Selecciona las cifras y cópialas a mano.';
+}
+// Deja el inmueble y los avisos útiles en el borrador del ACM completo (calculadora.html#acm) para afinar antigüedad, acabados y garajes
+function pasarAlCompleto(){
+  var E = S._E, e = $('aEstado');
+  if(!E || !E.ok){ e.className = 'estado mal'; e.textContent = 'Primero hace falta un rango con mínimo 3 avisos útiles.'; return; }
+  var existe = null; try{ existe = localStorage.getItem(CLAVE_ACM_COMPLETO); }catch(_){}
+  if(existe && !window.confirm('El ACM completo ya tiene un borrador guardado. ¿Lo reemplazo con este análisis?')) return;
+  var utiles = E.comps.filter(function(c){ return c.r.estado === 'util'; }).slice(0, 10);
+  var comps = utiles.map(function(c){
+    return { id: uid(), direccion: ((c.barrio ? c.barrio + ' · ' : '') + (FUENTES[c.fuente] || FUENTES.mano).n).slice(0, 120), area: String(c.r.area).replace('.', ','), precio: '$' + Math.round(c.r.precio).toLocaleString('es-CO'), anios: '', acabados: 'Bueno', faltan: 0, sobran: 0, tipoPrecio: 'aviso' };
+  });
+  try{
+    localStorage.setItem(CLAVE_ACM_COMPLETO, JSON.stringify({ p: { acm_dir: S.sujeto.direccion || S.sujeto.barrio, acm_area: String(S.sujeto.area).replace('.', ','), acm_ant: '', acm_acab: 'Bueno', acm_gar: '0', acm_dep: '0', acm_vgar: '', acm_vdep: '' }, comps: comps }));
+    window.location.href = 'calculadora.html#acm';
+  }catch(_){ e.className = 'estado mal'; e.textContent = 'El navegador no dejó guardar el borrador.'; }
+}
+function agregarAMano(){
+  var precio = pesos($('mPrecio').value), area = dec($('mArea').value), e = $('mEstado');
+  if(!S.sujeto){ return; }
+  if(!(precio > 0) || !(area > 0)){ e.className = 'estado mal'; e.textContent = 'Escribe el precio y el área del comparable.'; return; }
+  S.comps.push({ id: uid(), incluido: true, fuente: 'mano', titulo: $('mRef').value.trim() || 'Comparable agregado a mano', url: '', precio: precio, area: area, estrato: null, barrio: '' });
+  $('mRef').value = ''; $('mPrecio').value = ''; $('mArea').value = '';
+  e.className = 'estado'; e.textContent = 'Comparable agregado.';
+  pintarTodo();
+}
+
+/* ---------- 6. Eventos ---------- */
+$('ficha').addEventListener('submit', function(ev){ ev.preventDefault(); buscarTodo(); });
+$('fuentes').addEventListener('click', function(ev){ var b = ev.target.closest('[data-reintentar]'); if(b) reintentar(b.dataset.reintentar); });
+$('otrosEstratos').addEventListener('change', function(){ S.otrosEstratos = this.checked; pintarTodo(); });
+$('comps').addEventListener('change', function(ev){
+  var id = ev.target.getAttribute('data-incluir'); if(!id) return;
+  S.comps.forEach(function(c){ if(c.id === id) c.incluido = ev.target.checked; });
+  pintarTodo();
+  var otra = document.querySelector('[data-incluir="' + id + '"]'); if(otra) otra.focus();
+});
+$('comps').addEventListener('click', function(ev){
+  var b = ev.target.closest('[data-borrar]'); if(!b) return;
+  S.comps = S.comps.filter(function(c){ return c.id !== b.dataset.borrar; }); pintarTodo();
+});
+$('pistas').addEventListener('click', function(ev){
+  var b = ev.target.closest('[data-ir]'); if(!b) return;
+  var fila = $('fila-' + b.dataset.ir); if(!fila) return;
+  fila.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+  fila.classList.remove('luz'); void fila.offsetWidth; fila.classList.add('luz');
+});
+$('mPrecio').addEventListener('input', function(){ var n = pesos(this.value); this.value = n ? '$ ' + n.toLocaleString('es-CO') : ''; });
+$('mAgregar').addEventListener('click', agregarAMano);
+$('copiar').addEventListener('click', copiar);
+$('alCompleto').addEventListener('click', pasarAlCompleto);
+
+(async function init(){
+  try{
+    var s = await sb.auth.getSession();
+    usuario = (s && s.data && s.data.session) ? s.data.session.user : null;
+  }catch(e){ usuario = null; }
+  if(!usuario){ window.location.href = 'login.html'; return; }
+  recuperar();
+})();
+</script>
+<script src="lomaz-admin-nav.js" defer></script>
+</body>
+</html>
