@@ -138,6 +138,39 @@ function crearRepositorio(clave, base){
       return null;
     },
 
+    // Contacto del CRM que ya tiene ese teléfono (el mismo formato que deja el trigger: 10 dígitos).
+    async contactoPorTelefono(telefono){
+      const tel = String(telefono || "").replace(/\D/g, "").replace(/^57(\d{10})$/, "$1");
+      if(!tel) return null;
+      const f = await sb.leer("contactos?telefono=eq." + e(tel) + "&select=id,nombre,propiedad_id,asesor_id,consent_at&order=created_at.desc&limit=1");
+      return (f && f[0]) || null;
+    },
+
+    // «soloSi» es un filtro extra de la API (por ejemplo «asesor_id=is.null») para no pisar lo que ya puso el equipo.
+    async actualizarContacto(id, cambios, soloSi){
+      if(!id || !Object.keys(cambios || {}).length) return;
+      await sb.actualizar("contactos", "id=eq." + e(id) + (soloSi ? "&" + soloSi : ""), cambios);
+    },
+
+    // Deja una línea en el historial de la ficha del contacto.
+    async anotarContacto(id, texto, datos){
+      if(!id || !texto) return;
+      await sb.insertar("contacto_actividades", [{ contacto_id: id, tipo: "sistema", texto: String(texto).slice(0, 1000), datos: datos || null }]);
+    },
+
+    // Suma un inmueble a la lista de intereses del contacto (si ya estaba, no hace nada ni le cambia el estado).
+    async registrarInteres(contactoId, propiedadId){
+      const n = Number(propiedadId);
+      if(!contactoId || !isFinite(n) || n <= 0) return;
+      await sb.insertarSinDuplicar("contacto_intereses", [{ contacto_id: contactoId, propiedad_id: n, origen: "chat_lomi" }], "contacto_id,propiedad_id");
+    },
+
+    // Solo borra si el contacto sigue sin autorización de datos: uno autorizado nunca se borra desde aquí.
+    async borrarContactoSinAutorizacion(id){
+      if(!id) return;
+      await sb.borrar("contactos", "id=eq." + e(id) + "&consent_at=is.null");
+    },
+
     async perfilActivo(usuarioId){
       const f = await sb.leer("perfiles_usuarios?id=eq." + e(usuarioId) + "&select=id,nombre_completo,activo");
       const p = f && f[0];

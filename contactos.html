@@ -132,6 +132,10 @@ select option{background:#162540;color:var(--txt)}
 textarea{resize:vertical;min-height:70px}
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
 .quick{display:flex;gap:.4rem;flex-wrap:wrap;margin:.3rem 0 .6rem}
+.chatlomi{display:flex;flex-direction:column;gap:.4rem;max-height:340px;overflow-y:auto;padding:.2rem .1rem}
+.chatlomi .b{max-width:85%;padding:.5rem .7rem;border-radius:12px;font-size:.82rem;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere;background:rgba(255,255,255,.06);color:#e6e0d4;align-self:flex-start}
+.chatlomi .b.s{align-self:flex-end;background:rgba(201,168,76,.14);border:1px solid rgba(201,168,76,.25)}
+.chatlomi .b .dt{display:block;font-size:.66rem;color:var(--txt-mute);margin-top:.2rem}
 .hist{list-style:none}
 .hist li{display:flex;gap:.7rem;padding:.6rem 0;border-bottom:1px solid var(--line);font-size:.84rem;line-height:1.45}
 .hist .ic{width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.06);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:.9rem}
@@ -392,7 +396,7 @@ const ETAPAS=[
 const ETAPA_IDX=Object.fromEntries(ETAPAS.map((e,i)=>[e.k,i]));
 const FUENTES={web:'Página web',whatsapp:'WhatsApp',llamada:'Llamada',referido:'Referido',instagram:'Instagram',facebook:'Facebook',tiktok:'TikTok',portal:'Portal',google:'Google',valla:'Valla / aviso',manual:'Manual',homepage:'Página web',otro:'Otro'};
 const CONSENT_VERSION='v3-2026-11-07', POLITICA_URL='https://www.lomazhome.com/politica-de-datos.html';
-const CANALES={formulario_portada:'formulario de la portada',formulario_contacto:'página de contacto',ficha_propiedad:'ficha de un inmueble',diagnostico:'Diagnóstico LO MÁS',formulario_web:'formulario web',manual:'registro manual'};
+const CANALES={formulario_portada:'formulario de la portada',formulario_contacto:'página de contacto',ficha_propiedad:'ficha de un inmueble',diagnostico:'Diagnóstico LO MÁS',formulario_web:'formulario web',manual:'registro manual',chat_lomi:'chat con Lomi'};
 
 /* ---------- Estado ---------- */
 let uid=null, yo={nombre:'',admin:false}, C=[], S=[], Z=[], P=[], USERS={}, cur=null, curActs=[], filtroTipo='', filtroEtapa='activos', agSel=null;
@@ -639,6 +643,64 @@ async function abrirFicha(id){
   pintarFicha();
   const {data}=await sb.from('contacto_actividades').select('*').eq('contacto_id',id).order('created_at',{ascending:false}).limit(200);
   curActs=data||[];pintarHistorial();
+  cargarChat(id);cargarIntereses(id);
+}
+/* Inmuebles que le interesan al contacto y qué pasó con cada uno. */
+const INT_ESTADOS={en_duda:{n:'Sigue en duda',c:'#c9a84c'},adquirio:{n:'La adquirió',c:'#4caf7d'},descarto:{n:'No optó por esta',c:'#c96a5a'}};
+let curInt={id:null,filas:null};
+async function cargarIntereses(id){
+  curInt={id:id,filas:null};
+  const {data,error}=await sb.from('contacto_intereses').select('*').eq('contacto_id',id).order('created_at');
+  if(!cur||cur.id!==id)return;
+  curInt={id:id,filas:error?[]:(data||[])};pintarIntereses();
+}
+function pintarIntereses(){
+  const d=$('fIntereses');if(!d||!cur||curInt.id!==cur.id||!curInt.filas)return;
+  if(!curInt.filas.length){d.innerHTML='<span class="hint">Todavía no tiene inmuebles de interés.</span>';return;}
+  d.innerHTML=curInt.filas.map(i=>{const e=INT_ESTADOS[i.estado]||INT_ESTADOS.en_duda;
+    return '<div style="padding:.55rem 0;border-bottom:1px solid var(--line)"><div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap"><b style="flex:1;min-width:0;overflow-wrap:anywhere">'+esc(propTitulo(i.propiedad_id)||'Inmueble '+i.propiedad_id)+'</b><span class="pill etapa" style="--ec:'+e.c+';text-transform:none">'+e.n+'</span></div>'+
+      '<div class="quick" style="margin:.4rem 0 0">'+Object.keys(INT_ESTADOS).map(k=>'<button class="chip'+(i.estado===k?' active':'')+'" style="--chip:'+INT_ESTADOS[k].c+'" onclick="estadoInteres(\''+i.id+'\',\''+k+'\')">'+INT_ESTADOS[k].n+'</button>').join('')+'</div></div>';
+  }).join('');
+}
+async function estadoInteres(iid,estado){
+  const i=(curInt.filas||[]).find(x=>x.id===iid);if(!i||!cur||i.estado===estado)return;
+  const {error}=await sb.from('contacto_intereses').update({estado:estado,updated_at:new Date().toISOString()}).eq('id',iid);
+  if(error){toast('No se pudo guardar: '+error.message);return;}
+  i.estado=estado;pintarIntereses();
+  const {data}=await sb.from('contacto_actividades').insert([{contacto_id:cur.id,usuario_id:uid,tipo:'nota',texto:INT_ESTADOS[estado].n+': '+(propTitulo(i.propiedad_id)||'inmueble '+i.propiedad_id)}]).select();
+  if(data&&data[0]){curActs.unshift(data[0]);pintarHistorial();}
+}
+async function agregarInteres(){
+  const p=$('iProp')&&$('iProp').value;if(!p||!cur){toast('Elige un inmueble');return;}
+  if((curInt.filas||[]).some(x=>String(x.propiedad_id)===String(p))){toast('Ya está en la lista');return;}
+  const {error}=await sb.from('contacto_intereses').insert([{contacto_id:cur.id,propiedad_id:Number(p),origen:'manual'}]);
+  if(error){toast('No se pudo guardar: '+error.message);return;}
+  $('iProp').value='';cargarIntereses(cur.id);
+}
+/* Conversación de WhatsApp con Lomi enlazada a este contacto (solo lectura). */
+let curChat={id:null,convs:[],msgs:[]};
+async function cargarChat(id){
+  curChat={id:id,convs:[],msgs:[]};
+  const {data:convs}=await sb.from('msj_conversaciones').select('id,canal,estado,atendido_por,ultimo_mensaje_at').eq('contacto_id',id);
+  if(!cur||cur.id!==id)return;
+  if(convs&&convs.length){
+    const {data:msgs}=await sb.from('msj_mensajes').select('conversacion_id,direccion,tipo,contenido,media_url,created_at').in('conversacion_id',convs.map(c=>c.id)).order('created_at',{ascending:false}).limit(200);
+    if(!cur||cur.id!==id)return;
+    curChat={id:id,convs:convs,msgs:(msgs||[]).reverse()};
+  }
+  pintarChat();
+}
+function pintarChat(){
+  const sec=$('fChatSec');if(!sec||!cur||curChat.id!==cur.id)return;
+  if(!curChat.convs.length){sec.style.display='none';return;}
+  const humano=curChat.convs.some(c=>c.atendido_por==='humano');
+  sec.style.display='';
+  sec.innerHTML='<h4>Conversación con Lomi <span>'+(humano?'pasada al equipo':'la atiende Lomi')+' · '+curChat.msgs.length+' mensajes</span></h4>'+
+    (curChat.msgs.length?'<div class="chatlomi" id="fChat">'+curChat.msgs.map(m=>{
+      const t=String(m.contenido||'').replace(/^\[botón:[^\]]*\]\s*/,'');
+      return '<div class="b'+(m.direccion==='salida'?' s':'')+'">'+(m.tipo==='imagen'&&!t?'Foto enviada':esc(t)||'—')+'<span class="dt">'+(m.direccion==='salida'?'Lomi':'Cliente')+' · '+fechaHora(m.created_at)+'</span></div>';
+    }).join('')+'</div>':'<p class="hint">Aún no hay mensajes.</p>');
+  const caja=$('fChat');if(caja)caja.scrollTop=caja.scrollHeight;
 }
 function cerrarFicha(){$('fOv').classList.remove('on');$('ficha').classList.remove('on');document.body.style.overflow='';document.body.classList.remove('ficha-abierta');cur=null;}
 function pintarFicha(){
@@ -678,7 +740,9 @@ function pintarFicha(){
       '<div class="field"><label>Zonas de interés</label><input id="dZonas" value="'+esc(c.zonas_interes||c.zona||'')+'"></div><div class="field"><label>Habitaciones mín.</label><input id="dHabMin" type="number" inputmode="numeric" value="'+esc(c.habitaciones_min||'')+'"></div>'+
       '<div class="field"><label>Presupuesto desde</label><input id="dPMin" type="number" inputmode="numeric" value="'+esc(c.presupuesto_min||'')+'"></div><div class="field"><label>Presupuesto hasta</label><input id="dPMax" type="number" inputmode="numeric" value="'+esc(c.presupuesto_max||'')+'"></div>'+
       '<div class="field"><label>Para cuándo</label>'+sel('dCuando',c.fecha_venta,['Ya','1-3 meses','3-6 meses','Sin afán'])+'</div><div class="field"><label>Prioridad</label>'+sel('dPrio',c.prioridad,['alta','media','baja'])+'</div></div>'+
-      '<div class="field"><label>Inmueble que le interesa</label>'+propSel('dProp',c.propiedad_id)+'</div>';
+      '<div class="field"><label>Inmueble principal</label>'+propSel('dProp',c.propiedad_id)+'</div>'+
+      '<div class="field"><label>Inmuebles que le interesan · ¿qué pasó con cada uno?</label><div id="fIntereses"><span class="hint">Cargando…</span></div>'+
+      '<div class="g2" style="margin-top:.5rem">'+propSel('iProp','')+'<button class="btn" onclick="agregarInteres()">＋ Agregar interés</button></div></div>';
   }
   h+='<div class="g2"><div class="field"><label>Correo</label><input id="dEmail" type="email" value="'+esc(c.email||'')+'"></div><div class="field"><label>Cómo llegó</label>'+sel('dFuente',c.fuente,Object.keys(FUENTES).filter(k=>k!=='homepage'))+'</div>'+
     '<div class="field"><label>Cédula</label><input id="dCedula" value="'+esc(c.cedula||'')+'"></div><div class="field"><label>Cumpleaños</label><input id="dNac" type="date" value="'+esc(c.fecha_nacimiento||'')+'"></div></div>'+
@@ -694,6 +758,8 @@ function pintarFicha(){
   }else if(activo(c)){
     h+='<div class="sec"><h4>Seguimiento automático</h4><p class="hint">Este contacto ya avanzó o fue migrado, así que no tiene secuencia automática. Usa «¿Qué sigue?» para programar cada paso.</p></div>';
   }
+  // Conversación con Lomi (se llena en pintarChat)
+  h+='<div class="sec" id="fChatSec" style="display:none"></div>';
   // Historial
   h+='<div class="sec"><h4>Historial <span>nunca se borra</span></h4>'+
     '<div style="display:flex;gap:.5rem"><input class="inp" id="fNota" placeholder="Escribe una nota…" onkeydown="if(event.key===\'Enter\')agregarNota()"><button class="btn gold" onclick="agregarNota()">＋</button></div>'+
@@ -704,6 +770,7 @@ function pintarFicha(){
   h+='</div>';
   $('ficha').innerHTML=h;$('ficha').scrollTop=0;
   if(curActs.length)pintarHistorial();
+  pintarChat();pintarIntereses();
 }
 function consentHTML(c){
   if(c.consent_at) return '<div class="consent ok"><i class=lzi data-i=candado></i> Autorización de datos ✓ '+fechaHora(c.consent_at)+' · '+esc(c.consent_version||'')+(c.consent_canal?' · '+esc(c.consent_canal.replace(/_/g,' ')):'')+'</div>';
@@ -799,7 +866,7 @@ async function eliminarContacto(){
 }
 async function refrescar(id){
   await cargarTodo();
-  if(cur){cur=C.find(c=>c.id===id);if(cur){pintarFicha();const {data}=await sb.from('contacto_actividades').select('*').eq('contacto_id',id).order('created_at',{ascending:false}).limit(200);curActs=data||[];pintarHistorial();}}
+  if(cur){cur=C.find(c=>c.id===id);if(cur){pintarFicha();cargarIntereses(id);const {data}=await sb.from('contacto_actividades').select('*').eq('contacto_id',id).order('created_at',{ascending:false}).limit(200);curActs=data||[];pintarHistorial();}}
 }
 
 /* ---------- NUEVO / EDITAR BÁSICO ---------- */

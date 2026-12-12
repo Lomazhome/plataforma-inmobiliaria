@@ -10,7 +10,13 @@
 //   · Ningún precio sale si no está en el inventario o lo dijo el cliente.
 //   · Solo se escriben enlaces de lomazhome.com; fotos y video los manda el código.
 //   · Máximo 4 fotos y 1 video por respuesta; la búsqueda devuelve máximo 3 candidatos.
-//   · Sin autorización expresa no se guarda ningún contacto.
+//   · En WhatsApp el contacto se crea en Contactos (CRM) desde el primer mensaje, con el
+//     nombre del perfil, el celular y el inmueble, marcado «Sin autorización». Si ese
+//     celular ya estaba en Contactos, la conversación se enlaza a ese mismo contacto.
+//   · Cada inmueble por el que pregunta se suma a sus intereses (contacto_intereses): si
+//     pregunta por otro, no se reemplaza el anterior, quedan los dos.
+//   · La autorización, el nombre que da el cliente y el paso a un asesor siguen exigiendo
+//     «Autorizo». Si toca «No autorizo», el contacto que creó Lomi se borra.
 //   · En modo «humano» Lomi no responde.
 //   · Mensajes seguidos en pocos segundos se responden una sola vez.
 //
@@ -285,6 +291,9 @@ function crearAgente(dep){
     if(conv.atendido_por === "humano") return { humano: true, salidas: [], conversacion: conv };
 
     const res = await responder(conv, pendientes, entrada, config);
+    // El CRM nunca frena la respuesta al cliente: si falla, queda la alerta y se reintenta en el siguiente mensaje.
+    try{ await sincronizarContacto(conv, pendientes, entrada, res); }
+    catch(e){ res.alertas.push("contacto_no_sincronizado"); console.error("lomi contacto:", e && e.message); }
     for(let i = 0; i < res.salidas.length; i++){
       const s = res.salidas[i];
       await repo.guardarMensaje({
@@ -296,6 +305,80 @@ function crearAgente(dep){
     }
     const actualizada = await repo.actualizarConversacion(conv.id, res.cambios);
     return { salidas: res.salidas, herramientas: res.herramientas, alertas: res.alertas, conversacion: actualizada || Object.assign({}, conv, res.cambios) };
+  }
+
+  // Mantiene al cliente de WhatsApp en Contactos (CRM): lo crea en el primer mensaje, lo
+  // enlaza si ese celular ya existía y le actualiza el inmueble por el que pregunta.
+  async function sincronizarContacto(conv, pendientes, entrada, res){
+    if(conv.canal !== "whatsapp") return;
+    const cambios = res.cambios, datos = cambios.datos || (cambios.datos = Object.assign({}, conv.datos || {}));
+    const propiedad = ("propiedad_actual_id" in cambios ? cambios.propiedad_actual_id : conv.propiedad_actual_id) || null;
+    let contactoId = cambios.contacto_id || conv.contacto_id || null;
+
+    // «No autorizo»: se cumple lo que dice el mensaje fijo (no queda registro comercial).
+    if(res.herramientas.indexOf("registro_no_autorizo") >= 0){
+      if(contactoId && datos.contacto_auto){
+        await repo.borrarContactoSinAutorizacion(contactoId);
+        cambios.contacto_id = null;
+        delete datos.contacto_auto; delete datos.contacto_propiedad;
+      }else if(contactoId){
+        await repo.anotarContacto(contactoId, "No autorizó el tratamiento de datos en el chat con Lomi");
+      }
+      datos.sin_registro = true;
+      return;
+    }
+
+    // Lo acaba de guardar guardar_contacto en este turno (con autorización).
+    if(cambios.contacto_id && cambios.contacto_id !== conv.contacto_id){
+      delete datos.sin_registro;
+      datos.contacto_propiedad = propiedad;
+      return;
+    }
+    if(datos.sin_registro && !contactoId) return;                                   // dijo «No autorizo»
+    if(datos.no_inmueble === "spam" || datos.no_inmueble === "proveedor") return;   // no es un cliente
+
+    const ficha = propiedad ? await repo.inmueble(propiedad) : null;
+
+    if(!contactoId){
+      const existente = await repo.contactoPorTelefono(conv.id_externo);
+      const referral = conv.referral_json || entrada.referral || null;
+      const primer = (pendientes.find(function(m){ return m.direccion === "entrada" && m.contenido; }) || {}).contenido || entrada.texto || "";
+      contactoId = await repo.guardarContacto({
+        nombre: conv.nombre || entrada.nombre || ("WhatsApp " + conv.id_externo), telefono: conv.id_externo,
+        tipo: ficha && ficha.tipo_negocio === "arriendo" ? "inquilino" : "comprador", negocio: ficha ? ficha.tipo_negocio : null,
+        // Si el contacto ya existía no se le cambia el inmueble de la ficha: el nuevo va a sus intereses.
+        propiedad_id: propiedad && !existente ? String(propiedad) : null,
+        fuente: "whatsapp", canal: "chat_lomi", campana: datos.campana || (referral && referral.headline) || null,
+        anuncio: referral && referral.ad_id ? String(referral.ad_id) : null,
+        mensaje: String(primer).replace(/^\[botón:[^\]]*\]\s*/, "").slice(0, 1000) || null,
+        asesor_id: ficha ? ficha.asesor_id || null : null
+      });
+      if(!contactoId) return;
+      cambios.contacto_id = contactoId;
+      if(!existente) datos.contacto_auto = true; // lo creó Lomi: el nombre es el del perfil de WhatsApp
+      if(propiedad){
+        if(existente){
+          await repo.actualizarContacto(contactoId, { propiedad_id: String(propiedad) }, "propiedad_id=is.null");
+          await repo.anotarContacto(contactoId, "Preguntó por «" + ((ficha && ficha.titulo) || "inmueble " + propiedad) + "» en el chat con Lomi", { propiedad_id: String(propiedad) });
+        }
+        await repo.registrarInteres(contactoId, propiedad);
+      }
+      datos.contacto_propiedad = propiedad;
+      return;
+    }
+
+    // Ya tiene contacto: si ahora pregunta por otro inmueble, se SUMA a sus intereses.
+    // El inmueble de la ficha solo se llena si estaba vacío; nunca se reemplaza.
+    if(propiedad && String(propiedad) !== String(datos.contacto_propiedad || "")){
+      const c = { propiedad_id: String(propiedad) };
+      if(ficha && ficha.tipo_negocio) c.negocio = ficha.tipo_negocio;
+      if(datos.contacto_auto && !datos.nombre && ficha) c.tipo = ficha.tipo_negocio === "arriendo" ? "inquilino" : "comprador";
+      await repo.actualizarContacto(contactoId, c, "propiedad_id=is.null");
+      if(ficha && ficha.asesor_id) await repo.actualizarContacto(contactoId, { asesor_id: ficha.asesor_id }, "asesor_id=is.null");
+      await repo.registrarInteres(contactoId, propiedad);
+      await repo.anotarContacto(contactoId, (datos.contacto_propiedad ? "También preguntó por «" : "Preguntó por «") + ((ficha && ficha.titulo) || "inmueble " + propiedad) + "» en el chat con Lomi", { propiedad_id: String(propiedad) });
+      datos.contacto_propiedad = propiedad;
+    }
   }
 
   async function responder(conv, pendientes, entrada, config){
@@ -454,6 +537,23 @@ function crearAgente(dep){
         if(!args.nombre || String(args.nombre).trim().length < 2) return { ok: false, motivo: "Falta el nombre del cliente." };
         datos.nombre = String(args.nombre).trim();
         if(conv.canal === "simulador") return { ok: true, simulado: true, nota: "Simulador: no se guardó en Contactos." };
+        // El contacto ya existe (Lomi lo creó en el primer mensaje o ya estaba en el CRM):
+        // se completa esa misma ficha con lo que el cliente dio y con la prueba de la autorización.
+        if(conv.contacto_id){
+          const nuevos = {};
+          if(datos.contacto_auto){ nuevos.nombre = datos.nombre; nuevos.tipo = args.tipo; if(args.nota) nuevos.notas = String(args.nota).slice(0, 1000); }
+          const negocio = args.negocio || (fichaActual ? fichaActual.tipo_negocio : null);
+          if(negocio) nuevos.negocio = negocio;
+          if(args.zonas_interes) nuevos.zonas_interes = args.zonas_interes;
+          if(args.presupuesto_max) nuevos.presupuesto_max = args.presupuesto_max;
+          if(args.habitaciones_min) nuevos.habitaciones_min = args.habitaciones_min;
+          if(tipoAut === "propietario"){ if(args.tipo_inmueble) nuevos.tipo_inmueble = args.tipo_inmueble; if(args.zona) nuevos.zona = args.zona; }
+          await repo.actualizarContacto(conv.contacto_id, nuevos);
+          if(args.email) await repo.actualizarContacto(conv.contacto_id, { email: args.email }, "email=is.null");
+          await repo.actualizarContacto(conv.contacto_id, { consent_at: c.at, consent_version: c.version + " · política " + (c.politica || ""), consent_canal: "chat_lomi_" + conv.canal }, "consent_at=is.null");
+          await repo.anotarContacto(conv.contacto_id, "Autorizó y dio sus datos a Lomi: " + datos.nombre + " (" + args.tipo + ")" + (args.nota ? " · " + String(args.nota).slice(0, 400) : ""));
+          return { ok: true };
+        }
         const anuncio = referral && referral.ad_id ? String(referral.ad_id) : null;
         const primer = (historial.concat(pendientes).find(function(m){ return m.direccion === "entrada" && m.contenido; }) || {}).contenido || textoCliente;
         const contactoId = await repo.guardarContacto({

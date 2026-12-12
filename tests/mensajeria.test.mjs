@@ -35,7 +35,7 @@ function inventarioDePrueba(){
 
 function repoFalso(extra){
   const st = Object.assign({
-    convs: [], msgs: [], contactos: [], correcciones: [], anuncios: [], inventario: inventarioDePrueba(),
+    convs: [], msgs: [], contactos: [], notas: [], intereses: [], correcciones: [], anuncios: [], inventario: inventarioDePrueba(),
     config: { nombre_agente: "Lomi", ficha: "Ficha de prueba.", mensajes: {}, politica_version: "v2-2026-10-08", espera_agrupar_ms: 0, activo_whatsapp: true }
   }, extra || {});
   let n = 0, reloj = 0;
@@ -65,7 +65,28 @@ function repoFalso(extra){
     async anuncio(canal, adId){ return copia(st.anuncios.find(function(a){ return a.ad_id === adId; }) || null); },
     async inventario(){ return copia(st.inventario.filter(function(p){ return p.estado === "activa"; })); },
     async inmueble(id){ return copia(st.inventario.find(function(p){ return Number(p.id) === Number(id); }) || null); },
-    async guardarContacto(d){ st.contactos.push(copia(d)); return "contacto-1"; }
+    // Igual que el trigger real: si el teléfono ya existe no se duplica y devuelve el mismo contacto.
+    async guardarContacto(d){
+      const tel = String(d.telefono || "").replace(/\D/g, "").replace(/^57(\d{10})$/, "$1");
+      const ya = tel && st.contactos.find(function(c){ return c.telefono === tel; });
+      if(ya){ st.notas.push({ contacto_id: ya.id, texto: "Volvió a contactarnos" }); if(d.propiedad_id) ya.propiedad_id = d.propiedad_id; return ya.id; }
+      const c = Object.assign(copia(d), { id: "contacto-" + (st.contactos.length + 1), telefono: tel || null });
+      st.contactos.push(c); return c.id;
+    },
+    async contactoPorTelefono(t){
+      const tel = String(t || "").replace(/\D/g, "").replace(/^57(\d{10})$/, "$1");
+      return copia(st.contactos.find(function(c){ return c.telefono === tel; }) || null);
+    },
+    async actualizarContacto(id, cambios, soloSi){
+      const c = st.contactos.find(function(x){ return x.id === id; }); if(!c) return;
+      const m = /^(\w+)=is\.null$/.exec(soloSi || ""); if(m && c[m[1]]) return;
+      Object.assign(c, copia(cambios));
+    },
+    async registrarInteres(id, propiedadId){
+      if(!st.intereses.some(function(i){ return i.contacto_id === id && i.propiedad_id === Number(propiedadId); })) st.intereses.push({ contacto_id: id, propiedad_id: Number(propiedadId), estado: "en_duda" });
+    },
+    async anotarContacto(id, texto){ st.notas.push({ contacto_id: id, texto: texto }); },
+    async borrarContactoSinAutorizacion(id){ st.contactos = st.contactos.filter(function(c){ return c.id !== id || c.consent_at; }); }
   };
 }
 
@@ -190,11 +211,99 @@ test("enviar_video: con video manda el enlace de YouTube; sin video manda fotos 
 
 /* ---------- Datos personales (Ley 1581) ---------- */
 
-test("sin autorización no se guarda ningún contacto", async () => {
+test("sin autorización, guardar_contacto no completa la ficha: queda el nombre del perfil y sin autorización", async () => {
   const repo = repoFalso(), claude = claudeFalso([usar("guardar_contacto", { tipo: "comprador", nombre: "Carlos Pérez" }), texto("Listo.")]);
   await crearAgente({ repo: repo, claude: claude }).atender(msg("soy Carlos Pérez, guárdame"));
-  assert.equal(repo.st.contactos.length, 0);
   assert.match(claude.pedidos[1].messages.at(-1).content[0].content, /no ha autorizado/);
+  assert.equal(repo.st.contactos.length, 1);
+  assert.equal(repo.st.contactos[0].nombre, "Carlos");
+  assert.ok(!repo.st.contactos[0].consent_at);
+});
+
+/* ---------- Contacto en el CRM desde el primer mensaje ---------- */
+
+test("primer mensaje de WhatsApp: crea el contacto con nombre del perfil, celular e inmueble, y lo enlaza a la conversación", async () => {
+  const repo = repoFalso(), claude = claudeFalso([texto("Es el apartamento de Colina Campestre. ¿Qué más te interesa saber?")]);
+  const r = await crearAgente({ repo: repo, claude: claude }).atender(msg("Hola, me interesa el LH-7", { referral: { ad_id: "ad-9", headline: "Apto Colina" } }));
+  assert.equal(repo.st.contactos.length, 1);
+  const c = repo.st.contactos[0];
+  assert.equal(c.nombre, "Carlos");
+  assert.equal(c.telefono, "3001112233");
+  assert.equal(c.propiedad_id, "7");
+  assert.equal(c.negocio, "venta");
+  assert.equal(c.tipo, "comprador");
+  assert.equal(c.fuente, "whatsapp");
+  assert.equal(c.canal, "chat_lomi");
+  assert.equal(c.anuncio, "ad-9");
+  assert.equal(c.asesor_id, "asesor-1");
+  assert.equal(c.mensaje, "Hola, me interesa el LH-7");
+  assert.ok(!c.consent_at, "nace sin autorización de datos");
+  assert.deepEqual(repo.st.intereses.map(function(i){ return i.propiedad_id; }), [7]);
+  assert.equal(r.conversacion.contacto_id, c.id);
+});
+
+test("si el celular ya estaba en Contactos no se duplica: la conversación entra a ese mismo contacto", async () => {
+  const repo = repoFalso();
+  repo.st.contactos.push({ id: "viejo-1", nombre: "Carlos Pérez Gómez", telefono: "3001112233", tipo: "comprador", propiedad_id: "9", consent_at: "2026-10-01" });
+  const r = await crearAgente({ repo: repo, claude: claudeFalso([texto("Claro.")]) }).atender(msg("Hola, ahora me interesa el LH-7"));
+  assert.equal(repo.st.contactos.length, 1);
+  assert.equal(r.conversacion.contacto_id, "viejo-1");
+  assert.equal(repo.st.contactos[0].nombre, "Carlos Pérez Gómez", "el nombre que puso el equipo no se pisa");
+  assert.equal(repo.st.contactos[0].propiedad_id, "9", "el inmueble que ya tenía en la ficha no se reemplaza");
+  assert.deepEqual(repo.st.intereses, [{ contacto_id: "viejo-1", propiedad_id: 7, estado: "en_duda" }]);
+  assert.ok(repo.st.notas.some(function(n){ return n.contacto_id === "viejo-1" && /Preguntó por/.test(n.texto); }));
+});
+
+test("el inmueble se identifica después; si luego pregunta por otro, quedan los dos como intereses", async () => {
+  const repo = repoFalso(), agente = crearAgente({ repo: repo, claude: claudeFalso([texto("¿Cuál viste?"), texto("Es el de Cedritos."), texto("Listo."), texto("Es el de Colina.")]) });
+  await agente.atender(msg("Hola"));
+  assert.equal(repo.st.contactos.length, 1);
+  assert.equal(repo.st.contactos[0].propiedad_id, null);
+  await agente.atender(msg("el LH-8"));
+  assert.equal(repo.st.contactos.length, 1);
+  assert.equal(repo.st.contactos[0].propiedad_id, "8");
+  assert.equal(repo.st.contactos[0].tipo, "inquilino");
+  assert.ok(repo.st.notas.some(function(n){ return /Preguntó por «Apartamento en Cedritos»/.test(n.texto); }));
+  const cuantas = repo.st.notas.length;
+  await agente.atender(msg("¿tiene parqueadero?"));
+  assert.equal(repo.st.notas.length, cuantas, "no repite la nota si sigue en el mismo inmueble");
+  await agente.atender(msg("y también me interesa el LH-7"));
+  assert.equal(repo.st.contactos[0].propiedad_id, "8", "el primero no se reemplaza");
+  assert.deepEqual(repo.st.intereses.map(function(i){ return i.propiedad_id; }), [8, 7]);
+  assert.ok(repo.st.notas.some(function(n){ return /También preguntó por «Apartamento en Colina Campestre»/.test(n.texto); }));
+});
+
+test("«No autorizo» borra el contacto que creó Lomi y no lo vuelve a crear; uno que ya existía se conserva", async () => {
+  const repo = repoFalso(), claude = claudeFalso([usar("pedir_autorizacion", { tipo: "interesado" }), texto("Claro, te cuento.")]);
+  const agente = crearAgente({ repo: repo, claude: claude });
+  await agente.atender(msg("quiero visitar el LH-7"));
+  assert.equal(repo.st.contactos.length, 1);
+  const r = await agente.atender(msg("", { tipo: "boton", botonId: "no_autorizo", botonTitulo: "No autorizo" }));
+  assert.equal(repo.st.contactos.length, 0);
+  assert.equal(r.conversacion.contacto_id, null);
+  await agente.atender(msg("¿y cuánto es la administración?"));
+  assert.equal(repo.st.contactos.length, 0);
+
+  const repo2 = repoFalso();
+  repo2.st.contactos.push({ id: "viejo-1", nombre: "Carlos Pérez Gómez", telefono: "3001112233", consent_at: "2026-10-01" });
+  const agente2 = crearAgente({ repo: repo2, claude: claudeFalso([usar("pedir_autorizacion", { tipo: "interesado" })]) });
+  await agente2.atender(msg("quiero visitar el LH-7"));
+  await agente2.atender(msg("", { tipo: "boton", botonId: "no_autorizo", botonTitulo: "No autorizo" }));
+  assert.equal(repo2.st.contactos.length, 1);
+  assert.ok(repo2.st.notas.some(function(n){ return /No autorizó/.test(n.texto); }));
+});
+
+test("spam, proveedores y el simulador no crean contacto; si el CRM falla, Lomi igual responde", async () => {
+  const repo = repoFalso();
+  await crearAgente({ repo: repo, claude: claudeFalso([usar("registrar_interes_no_inmueble", { tipo: "proveedor" }), texto("Gracias, no por ahora.")]) }).atender(msg("Vendo pauta para inmobiliarias"));
+  assert.equal(repo.st.contactos.length, 0);
+  await crearAgente({ repo: repo, claude: claudeFalso([texto("Hola.")]) }).atender(msg("Hola", { canal: "simulador", idExterno: "sim-1" }));
+  assert.equal(repo.st.contactos.length, 0);
+
+  const roto = repoFalso(); roto.guardarContacto = async function(){ throw new Error("Supabase caído"); };
+  const r = await crearAgente({ repo: roto, claude: claudeFalso([texto("Cuéntame qué buscas.")]) }).atender(msg("Hola"));
+  assert.ok(textos(r).includes("Cuéntame qué buscas."));
+  assert.ok(r.alertas.includes("contacto_no_sincronizado"));
 });
 
 test("autorización con botones: Autorizo → se registra la prueba y se guarda el contacto con fuente whatsapp", async () => {
@@ -207,6 +316,8 @@ test("autorización con botones: Autorizo → se registra la prueba y se guarda 
   });
   const agente = crearAgente({ repo: repo, claude: claude });
   const r1 = await agente.atender(msg("quiero visitar el LH-7"));
+  assert.equal(repo.st.contactos.length, 1, "el contacto existe desde el primer mensaje");
+  assert.equal(repo.st.contactos[0].nombre, "Carlos");
   const iLegal = r1.salidas.findIndex(function(s){ return s.texto === T.MENSAJES.autorizacion_interesado; });
   const botones = r1.salidas[iLegal + 1];
   assert.ok(iLegal >= 0, "el texto legal completo se envía");
@@ -224,7 +335,8 @@ test("autorización con botones: Autorizo → se registra la prueba y se guarda 
   assert.equal(repo.st.contactos.length, 1);
   const c = repo.st.contactos[0];
   assert.equal(c.fuente, "whatsapp");
-  assert.equal(c.telefono, "573001112233");
+  assert.equal(c.nombre, "Carlos Pérez", "el nombre que da el cliente reemplaza al del perfil");
+  assert.equal(c.telefono, "3001112233");
   assert.equal(c.propiedad_id, "7");
   assert.equal(c.asesor_id, "asesor-1");
   assert.ok(c.consent_at && c.consent_version.indexOf(T.VERSION_TEXTO.interesado) === 0);
