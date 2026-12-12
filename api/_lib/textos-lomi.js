@@ -18,9 +18,10 @@ const MENSAJES = {
   aviso: "Hola, soy Lomi, el asistente digital de LoMaz Home. Funciono con inteligencia artificial y el equipo revisa las conversaciones. Responsable de tus datos: Salomón Mazabell Torres Barrera (LoMaz Home), Bogotá · lomazhome@gmail.com · 300 330 0343. Uso tus mensajes, tu número o usuario, el nombre de tu perfil y el anuncio desde el que escribes solo para atender tu consulta sobre inmuebles, con proveedores tecnológicos que operan fuera de Colombia. Puedes conocer, actualizar, rectificar o pedir que borremos tus datos, y si prefieres, atenderte por correo o teléfono. Si sigues escribiendo, entiendo que estás de acuerdo con este uso. Política: " + POLITICA_URL,
 
   // Autorización expresa antes de guardar datos o pasar a un asesor (art. 12 de la Ley 1581).
-  autorizacion_interesado: "Para que un asesor te contacte necesito tu autorización.\n\nAutorizo de manera previa, expresa e informada a Salomón Mazabell Torres Barrera (LoMaz Home), Bogotá, para tratar mis datos personales, mi búsqueda y esta conversación con el fin de atender mi solicitud sobre inmuebles, asignarme un asesor, coordinar visitas (lo que incluye compartir mi nombre y contacto con el propietario o la administración del inmueble), acompañarme en la negociación de compra o arriendo y registrar desde qué anuncio o publicación escribí para medir sus canales, y para contactarme por teléfono, correo, WhatsApp, Messenger o Instagram sobre esta solicitud y sobre inmuebles relacionados con ella. Sé que los datos se procesan con inteligencia artificial y en servidores de proveedores fuera de Colombia, y que no es obligatorio responder preguntas sobre datos sensibles o de menores de edad. Puedo conocer, actualizar, rectificar y suprimir mis datos, saber cómo se han usado, pedir prueba de esta autorización, revocarla y quejarme ante la SIC, escribiendo a lomazhome@gmail.com o al 300 330 0343. Política: " + POLITICA_URL,
+  // Versión corta (v3, 12 dic 2026, pedida por Salomón): el texto completo vive en la política enlazada.
+  autorizacion_interesado: "Para continuar necesito saber si aceptas nuestros términos y condiciones de tratamiento de datos personales. Puedes leerlos aquí: " + POLITICA_URL,
 
-  autorizacion_propietario: "Para que un asesor te contacte necesito tu autorización.\n\nAutorizo de manera previa, expresa e informada a Salomón Mazabell Torres Barrera (LoMaz Home), Bogotá, para tratar mis datos personales, los de mi inmueble y esta conversación con el fin de evaluar, promocionar y gestionar la venta o el arriendo del inmueble y registrar desde qué anuncio o publicación escribí para medir sus canales, y para contactarme por teléfono, correo, WhatsApp, Messenger o Instagram sobre esta solicitud. Sé que los datos se procesan con inteligencia artificial y en servidores de proveedores fuera de Colombia, y que no es obligatorio responder preguntas sobre datos sensibles o de menores de edad. Puedo conocer, actualizar, rectificar y suprimir mis datos, saber cómo se han usado, pedir prueba de esta autorización, revocarla y quejarme ante la SIC, escribiendo a lomazhome@gmail.com o al 300 330 0343. Política: " + POLITICA_URL,
+  autorizacion_propietario: "Para continuar necesito saber si aceptas nuestros términos y condiciones de tratamiento de datos personales. Puedes leerlos aquí: " + POLITICA_URL,
 
   no_autorizo: "Entendido. No creo un registro comercial con tus datos ni se los paso a un asesor. Esta conversación se conserva hasta 90 días solo para atenderte y por seguridad, y luego se elimina. Puedo seguir contándote sobre los inmuebles por aquí, y si más adelante quieres que te contacten, me dices.",
 
@@ -35,16 +36,16 @@ const MENSAJES = {
 
 // El texto legal completo va en un mensaje aparte (puede pasar de 1.024 caracteres, el límite
 // de WhatsApp para mensajes con botones) y justo después esta pregunta con los botones.
-const PREGUNTA_AUTORIZACION = "¿Autorizas el tratamiento de tus datos en los términos del mensaje anterior?";
+const PREGUNTA_AUTORIZACION = "¿Aceptas?";
 
 // Botones de la autorización (WhatsApp permite títulos de hasta 20 caracteres).
 const BOTONES_AUTORIZACION = [
-  { id: "autorizo", titulo: "Autorizo" },
-  { id: "no_autorizo", titulo: "No autorizo" }
+  { id: "autorizo", titulo: "Sí" },
+  { id: "no_autorizo", titulo: "No" }
 ];
 
 // Versión de cada texto de autorización: se guarda como prueba junto con la aceptación.
-const VERSION_TEXTO = { interesado: "chat-interesado-v2", propietario: "chat-propietario-v2", aviso: "aviso-chat-v2" };
+const VERSION_TEXTO = { interesado: "chat-interesado-v3", propietario: "chat-propietario-v3", aviso: "aviso-chat-v2" };
 
 // Textos legales: no se pueden reemplazar desde el panel, porque la versión que se guarda
 // como prueba (VERSION_TEXTO) tiene que corresponder exactamente al texto que vio la persona.

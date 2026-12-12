@@ -320,6 +320,23 @@ test("tras la primera información del inmueble, el código envía solo la autor
   assert.ok(repo.st.contactos[0].consent_at);
 });
 
+test("autorización corta: enlace a la política, botones Sí/No, y un «sí» escrito justo después cuenta; más tarde ya no", async () => {
+  assert.ok(T.MENSAJES.autorizacion_interesado.length < 220);
+  assert.match(T.MENSAJES.autorizacion_interesado, /politica-de-datos\.html/);
+  assert.deepEqual(T.BOTONES_AUTORIZACION.map(function(b){ return b.titulo; }), ["Sí", "No"]);
+  const repo = repoFalso(), agente = crearAgente({ repo: repo, claude: claudeFalso([texto("Es el de Colina."), texto("¿Cuál es tu nombre completo?")]) });
+  await agente.atender(msg("me interesa el LH-7"));
+  const r = await agente.atender(msg("Sí"));
+  assert.equal(r.conversacion.consentimientos.interesado.estado, "autorizo");
+
+  const repo2 = repoFalso(), agente2 = crearAgente({ repo: repo2, claude: claudeFalso([texto("Es el de Colina."), texto("Tiene un garaje. ¿Te sirve?"), texto("Entendido.")]) });
+  await agente2.atender(msg("me interesa el LH-7"));
+  await agente2.atender(msg("¿tiene garaje?"));
+  const r2 = await agente2.atender(msg("no"));
+  assert.ok(!r2.conversacion.consentimientos.interesado, "ese «no» responde otra pregunta, no la autorización");
+  assert.equal(repo2.st.contactos.length, 1);
+});
+
 test("la autorización automática no sale sin inmueble identificado ni si el cliente la ignora y sigue preguntando", async () => {
   const repo = repoFalso(), agente = crearAgente({ repo: repo, claude: claudeFalso([texto("¿Cuál viste?"), texto("Es el de Colina."), texto("Sí, tiene un garaje.")]) });
   const r1 = await agente.atender(msg("Hola"));
