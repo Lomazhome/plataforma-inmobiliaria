@@ -134,7 +134,8 @@ h2{font-family:var(--serif);font-weight:500;font-size:1.875rem;line-height:1.2}
 .mano summary::before{content:"+";display:inline-block;width:20px;font-size:1.2rem;line-height:1}
 .mano[open] summary::before{content:"–"}
 .mano .cuadro{display:grid;grid-template-columns:1fr;gap:16px;margin-top:16px;max-width:720px}
-.acciones{display:flex;gap:12px;flex-wrap:wrap;margin-top:48px}
+.para-quien{margin-top:48px;max-width:480px}
+.acciones{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}
 .letra-chica{margin-top:32px;color:var(--txt-mute);font-size:.8125rem;max-width:70ch;text-wrap:pretty}
 .letra-chica p+p{margin-top:8px}
 
@@ -264,8 +265,12 @@ h2{font-family:var(--serif);font-weight:500;font-size:1.875rem;line-height:1.2}
       <p class="estado" id="mEstado" aria-live="polite"></p>
     </details>
 
+    <label class="campo para-quien"><span>Nombre del cliente <i>· opcional, sale en el PDF</i></span>
+      <input type="text" id="cliente" maxlength="70" autocomplete="off" placeholder="Nombre de quien recibe el análisis"/>
+    </label>
     <div class="acciones">
-      <button type="button" class="btn btn-oro" id="copiar">Copia el resumen</button>
+      <button type="button" class="btn btn-oro" id="pdf">Descarga el PDF para el cliente</button>
+      <button type="button" class="btn btn-linea" id="copiar">Copia el resumen</button>
       <button type="button" class="btn btn-linea" id="alCompleto">Pasa los datos al ACM completo</button>
     </div>
     <p class="estado" id="aEstado" aria-live="polite"></p>
@@ -285,6 +290,8 @@ h2{font-family:var(--serif);font-weight:500;font-size:1.875rem;line-height:1.2}
       no sirven y saca el rango. El asesor puede quitar avisos, incluir otros
       estratos o agregar uno a mano, y todo se recalcula al instante.
    4. El último análisis queda guardado en este navegador (no en la base de datos).
+   5. «Descarga el PDF para el cliente» arma el informe sobre la hoja membretada
+      de LoMaz Home (brand/membrete_lomaz.png) con jsPDF, en el propio navegador.
    ============================================================ */
 var sb = supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
 var CLAVE_BORRADOR = 'lomaz_acm_rapido_v1';
@@ -597,6 +604,184 @@ function agregarAMano(){
   pintarTodo();
 }
 
+/* ---------- 5b. PDF para el cliente (hoja membretada de LoMaz Home) ---------- */
+var JSPDF_URL = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';   // la misma versión que usa el recibo del prorrateo
+var MEMBRETE_URL = 'brand/membrete_lomaz.png';   // hoja membretada oficial (banda azul con el logo original, marco dorado, marca de agua y pie)
+var membreteJPG = null, asesorNombre = '';
+
+function cargarJsPDF(){
+  return new Promise(function(ok, mal){
+    if(window.jspdf && window.jspdf.jsPDF) return ok();
+    var s = document.createElement('script'); s.src = JSPDF_URL; s.onload = function(){ ok(); }; s.onerror = function(){ mal(new Error('jspdf')); };
+    document.head.appendChild(s);
+  });
+}
+// La hoja membretada se pasa a JPG más liviano para que el PDF no pese (se hace una sola vez)
+function cargarMembrete(){
+  return new Promise(function(ok, mal){
+    if(membreteJPG) return ok(membreteJPG);
+    var im = new Image();
+    im.onload = function(){
+      try{
+        var c = document.createElement('canvas'); c.width = 1700; c.height = 2200;
+        var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+        membreteJPG = c.toDataURL('image/jpeg', 0.88); ok(membreteJPG);
+      }catch(e){ mal(e); }
+    };
+    im.onerror = function(){ mal(new Error('membrete')); };
+    im.src = MEMBRETE_URL;
+  });
+}
+// jsPDF con sus letras de fábrica solo pinta caracteres latinos: se quitan emojis y símbolos raros de los textos de los avisos
+function latino(t){ return String(t == null ? '' : t).replace(/ /g, ' ').replace(/[^\x20-\x7e\xa1-\xff]/g, '').replace(/\s+/g, ' ').trim(); }
+
+function armarPDF(){
+  var E = S._E, su = S.sujeto, venta = esVenta();
+  var jsPDF = window.jspdf.jsPDF, doc = new jsPDF({ unit: 'mm', format: 'letter' });
+  var W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
+  var NAVY = [13, 27, 46], GOLD = [160, 120, 64], ORO = [201, 169, 110], INK = [28, 25, 23], GRIS = [107, 102, 96], LINEA = [214, 209, 201], AZUL = [70, 120, 170];
+  var L = 20, R = W - 20, TOPE = 60, FONDO = 248, y = TOPE, paginas = 1;   // la banda azul del membrete llega a 50 mm y el pie empieza en 255 mm
+  function fondo(){ doc.addImage(membreteJPG, 'JPEG', 0, 0, W, H, 'membrete', 'FAST'); }
+  function color(c){ doc.setTextColor(c[0], c[1], c[2]); }
+  function letra(f, estilo, tam, c){ doc.setFont(f, estilo); doc.setFontSize(tam); color(c); }
+  function cabe(alto){ if(y + alto > FONDO){ doc.addPage(); paginas++; fondo(); y = TOPE; return false; } return true; }
+  function titulo(t){ cabe(14); letra('times', 'normal', 13, NAVY); doc.text(t, L, y); doc.setDrawColor(ORO[0], ORO[1], ORO[2]); doc.setLineWidth(0.4); doc.line(L, y + 1.8, L + 18, y + 1.8); y += 8; }
+  function parrafo(t, tam, c){ letra('helvetica', 'normal', tam || 9, c || INK); var ls = doc.splitTextToSize(latino(t), R - L), alto = (tam || 9) * 0.46; ls.forEach(function(l){ cabe(alto); doc.text(l, L, y); y += alto; }); }
+  var v = function(n){ return latino(cop(n)); };
+  var hoy = (S.fecha ? new Date(S.fecha) : new Date()).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' });
+  var cliente = latino($('cliente').value), utiles = E.comps.filter(function(c){ return c.r.estado === 'util'; }).sort(function(a, b){ return a.r.m2 - b.r.m2; });
+
+  fondo();
+  // Encabezado
+  letra('times', 'normal', 21, NAVY); doc.text('Análisis comparativo de mercado', L, y + 2); y += 9;
+  letra('helvetica', 'normal', 9, GRIS);
+  doc.text('Bogotá D.C., ' + hoy + (cliente ? '  ·  Preparado para ' + cliente : ''), L, y); y += 4.4;
+  if(asesorNombre){ doc.text('Asesor: ' + latino(asesorNombre) + '  ·  LoMaz Home', L, y); y += 4.4; }
+  y += 6;
+
+  // Inmueble estudiado
+  titulo('Inmueble estudiado');
+  var datos = [['Tipo de inmueble', TIPO_N[su.tipo]], ['Negocio', venta ? 'Venta' : 'Arriendo'], ['Dirección', su.direccion || 'Sin dirección'], ['Zona', S.zona || su.barrio || 'Sin dato'], ['Área', m2txt(su.area)], ['Estrato', String(su.estrato)]];
+  var col = (R - L) / 2;
+  datos.forEach(function(d, i){
+    var x = L + (i % 2) * col, yy = y + Math.floor(i / 2) * 6;
+    letra('helvetica', 'normal', 8.5, GRIS); doc.text(d[0], x, yy);
+    letra('helvetica', 'bold', 9.5, INK); doc.text(doc.splitTextToSize(latino(d[1]), col - 34)[0], x + 30, yy);
+  });
+  y += Math.ceil(datos.length / 2) * 6 + 6;
+
+  // Rango de valor
+  titulo(venta ? 'Rango de valor' : 'Rango de canon');
+  cabe(34);
+  doc.setFillColor(NAVY[0], NAVY[1], NAVY[2]); doc.setDrawColor(ORO[0], ORO[1], ORO[2]); doc.setLineWidth(0.5); doc.roundedRect(L, y, R - L, 30, 2, 2, 'FD');
+  var cx = (L + R) / 2;
+  letra('helvetica', 'normal', 8.5, ORO); doc.text(venta ? 'Valor comercial estimado' : 'Canon de mercado estimado', cx, y + 7.5, { align: 'center' });
+  letra('times', 'normal', 24, [255, 255, 255]); doc.text(v(redondo(E.vcom, pasoValor())), cx, y + 17.5, { align: 'center' });
+  letra('helvetica', 'normal', 8.5, [210, 214, 224]); doc.text(v(redondo(E.prom, pasoM2())) + ' por m²', cx, y + 23.5, { align: 'center' });
+  letra('helvetica', 'normal', 8, ORO); doc.text(venta ? 'Piso de negociación' : 'Canon mínimo', L + 6, y + 12); doc.text(venta ? 'Precio de salida' : 'Canon de salida', R - 6, y + 12, { align: 'right' });
+  letra('times', 'normal', 13, [255, 255, 255]); doc.text(v(redondo(E.vmin, pasoValor())), L + 6, y + 18.5); doc.text(v(redondo(E.vmax, pasoValor())), R - 6, y + 18.5, { align: 'right' });
+  y += 36;
+  parrafo(venta
+    ? 'El valor comercial es el precio al que se están negociando inmuebles parecidos en la zona. El precio de salida es el tope razonable para publicar; el piso de negociación es el valor por debajo del cual no conviene aceptar una oferta.'
+    : 'El canon de mercado es el arriendo mensual, sin administración, que piden inmuebles parecidos en la zona. El canon de salida es el tope razonable para publicar; el canon mínimo es el valor por debajo del cual no conviene arrendar.', 8.5, GRIS);
+  y += 5;
+
+  // La muestra
+  titulo('La muestra');
+  var porFuente = {}; utiles.forEach(function(c){ porFuente[c.fuente] = (porFuente[c.fuente] || 0) + 1; });
+  var reparto = Object.keys(FUENTES).filter(function(k){ return porFuente[k]; }).map(function(k){ return porFuente[k] + ' de ' + (k === 'mano' ? 'avisos del sector recogidos por el asesor' : FUENTES[k].n); }).join(', ');
+  var apartados = E.total - E.utiles;
+  parrafo('Se revisaron ' + plural(E.total, 'aviso publicado', 'avisos publicados') + ' de inmuebles parecidos en la zona y ' + (E.utiles === 1 ? 'quedó 1' : 'quedaron ' + E.utiles) + ' en la muestra: ' + reparto + '.' +
+    (apartados ? ' ' + (apartados === 1 ? 'Se apartó 1' : 'Se apartaron ' + apartados) + ' por tener un área muy distinta, ser de otro estrato o tener un precio por m² atípico.' : '') +
+    ' El coeficiente de variación de la muestra es ' + pct(E.cv) + (E.homogenea ? ', por debajo del 7,5 % que la Resolución 620 de 2008 del IGAC fija para considerar homogénea una muestra.' : ', por encima del 7,5 % que la Resolución 620 de 2008 del IGAC fija para considerar homogénea una muestra: el rango debe leerse con cautela.'));
+  y += 5;
+
+  // La regla: cada aviso de la muestra, un punto sobre el precio por m²
+  var carriles = Object.keys(FUENTES).filter(function(k){ return porFuente[k]; });
+  cabe(16 + carriles.length * 9);
+  var vals = utiles.map(function(c){ return c.r.m2; }).concat([E.linf, E.lsup]), mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals), mg = (mx - mn) * 0.06 || mx * 0.04; mn -= mg; mx += mg;
+  var gx = L + 34, gw = R - gx - 2, px = function(n){ return gx + (n - mn) / (mx - mn) * gw; }, gy = y, gh = carriles.length * 9;
+  doc.setFillColor(244, 236, 220); doc.rect(px(E.linf), gy, px(E.lsup) - px(E.linf), gh, 'F');
+  doc.setDrawColor(ORO[0], ORO[1], ORO[2]); doc.setLineWidth(0.3); doc.line(px(E.linf), gy, px(E.linf), gy + gh); doc.line(px(E.lsup), gy, px(E.lsup), gy + gh);
+  doc.setLineDashPattern([0.8, 0.8], 0); doc.line(px(E.prom), gy, px(E.prom), gy + gh); doc.setLineDashPattern([], 0);
+  carriles.forEach(function(k, i){
+    var yy = gy + i * 9 + 5.5;
+    letra('helvetica', 'normal', 8, GRIS); doc.text(k === 'mano' ? 'Avisos del sector' : FUENTES[k].n, L, yy + 1);
+    doc.setDrawColor(LINEA[0], LINEA[1], LINEA[2]); doc.setLineWidth(0.2); doc.line(gx, yy + 3, gx + gw, yy + 3);
+    utiles.filter(function(c){ return c.fuente === k; }).forEach(function(c){
+      var x = px(c.r.m2);
+      if(k === 'fincaraiz'){ doc.setFillColor(NAVY[0], NAVY[1], NAVY[2]); doc.circle(x, yy, 1.3, 'F'); }
+      else if(k === 'metrocuadrado'){ doc.setFillColor(AZUL[0], AZUL[1], AZUL[2]); doc.rect(x - 1.2, yy - 1.2, 2.4, 2.4, 'F'); }
+      else if(k === 'lomaz'){ doc.setFillColor(ORO[0], ORO[1], ORO[2]); doc.triangle(x - 1.6, yy, x, yy - 1.6, x + 1.6, yy, 'F'); doc.triangle(x - 1.6, yy, x, yy + 1.6, x + 1.6, yy, 'F'); }
+      else { doc.setFillColor(GRIS[0], GRIS[1], GRIS[2]); doc.circle(x, yy, 1.3, 'F'); }
+    });
+  });
+  y = gy + gh + 4;
+  letra('helvetica', 'normal', 7.5, GRIS);
+  doc.text(v(redondo(mn, pasoM2())), gx, y); doc.text(v(redondo(mx, pasoM2())), gx + gw, y, { align: 'right' });
+  doc.text('promedio ' + v(redondo(E.prom, pasoM2())) + ' por m²', Math.min(Math.max(px(E.prom), gx + 32), gx + gw - 32), y, { align: 'center' });
+  y += 4;
+  parrafo('Cada punto es un aviso de la muestra, ubicado por su precio por m². La franja va de ' + cop(redondo(E.linf, pasoM2())) + ' a ' + cop(redondo(E.lsup, pasoM2())) + ' por m²: es el rango de valor.', 8, GRIS);
+  y += 6;
+
+  // Tabla de comparables
+  cabe(42);   // el título no se queda solo al final de la hoja: caben al menos tres filas
+  titulo('Comparables de la muestra');
+  var cols = [L, L + 8, L + 42, L + 92, L + 112, L + 147, R];   // #, fuente, barrio, área, estrato (der.), precio (der.), m² (der.)
+  function encabezado(){
+    cabe(8); letra('helvetica', 'bold', 8, NAVY);
+    doc.text('N.º', cols[0], y); doc.text('Fuente', cols[1], y); doc.text('Barrio', cols[2], y); doc.text('Área', cols[3] + 14, y, { align: 'right' }); doc.text('Estrato', cols[4] + 6, y, { align: 'right' });
+    doc.text(venta ? 'Precio publicado' : 'Canon publicado', cols[5], y, { align: 'right' }); doc.text('Por m² ajustado', cols[6], y, { align: 'right' });
+    doc.setDrawColor(ORO[0], ORO[1], ORO[2]); doc.setLineWidth(0.4); doc.line(L, y + 1.6, R, y + 1.6); y += 6;
+  }
+  encabezado();
+  utiles.forEach(function(c, i){
+    if(!cabe(6.2)) encabezado();
+    var fuente = c.fuente === 'mano' ? 'Aviso del sector' : FUENTES[c.fuente].n;
+    var enlace = c.url ? (/^https?:/.test(c.url) ? c.url : 'https://www.lomazhome.com/' + c.url) : '';
+    letra('helvetica', 'normal', 8.5, GRIS); doc.text(String(i + 1), cols[0], y);
+    if(enlace){ letra('helvetica', 'normal', 8.5, GOLD); doc.textWithLink(fuente, cols[1], y, { url: enlace }); doc.setDrawColor(GOLD[0], GOLD[1], GOLD[2]); doc.setLineWidth(0.15); doc.line(cols[1], y + 0.7, cols[1] + doc.getTextWidth(fuente), y + 0.7); }
+    else { letra('helvetica', 'normal', 8.5, INK); doc.text(fuente, cols[1], y); }
+    letra('helvetica', 'normal', 8.5, INK);
+    doc.text(doc.splitTextToSize(latino(c.barrio || (c.fuente === 'mano' ? c.titulo : '')) || 'Sin dato', 46)[0], cols[2], y);
+    doc.text(latino(m2txt(c.r.area)), cols[3] + 14, y, { align: 'right' });
+    doc.text(c.estrato ? String(c.estrato) : 'sin dato', cols[4] + 6, y, { align: 'right' });
+    doc.text(v(c.r.precio), cols[5], y, { align: 'right' });
+    doc.setFont('helvetica', 'bold'); doc.text(v(redondo(c.r.m2, pasoM2() / 10)), cols[6], y, { align: 'right' });
+    doc.setDrawColor(LINEA[0], LINEA[1], LINEA[2]); doc.setLineWidth(0.15); doc.line(L, y + 1.9, R, y + 1.9); y += 6.2;
+  });
+  y += 1;
+  parrafo('El nombre de cada fuente abre el aviso original.', 8, GRIS);
+  y += 6;
+
+  // Cómo se calculó
+  cabe(40);
+  titulo('Cómo se calculó');
+  parrafo('Método de comparación de mercado. ' + (venta ? 'A cada precio publicado se le descuenta un 5 % por negociación, porque los inmuebles suelen cerrarse por debajo del precio del aviso.' : 'Se toma el canon publicado de cada aviso, sin administración.') +
+    ' El valor por m² de cada aviso se ajusta según la diferencia de área con el inmueble estudiado. El valor estimado es el promedio de la muestra multiplicado por el área del inmueble; el rango es ese promedio más y menos una desviación estándar.', 8.5, INK);
+  y += 2.5;
+  parrafo('Este documento es una estimación de mercado hecha con precios de oferta consultados el ' + hoy + '. No es un avalúo y no reemplaza el concepto de un avaluador inscrito en el Registro Abierto de Avaluadores. Los avisos de los portales cambian a diario.', 8.5, GRIS);
+
+  var slug = (su.direccion || su.barrio || 'inmueble').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
+  var f = S.fecha ? new Date(S.fecha) : new Date(), iso = f.getFullYear() + '-' + ('0' + (f.getMonth() + 1)).slice(-2) + '-' + ('0' + f.getDate()).slice(-2);
+  doc.save('ACM_LoMaz_Home_' + slug + '_' + iso + '.pdf');
+  return paginas;
+}
+
+async function descargarPDF(){
+  var E = S._E, e = $('aEstado'), b = $('pdf');
+  if(!E || !E.ok){ e.className = 'estado mal'; e.textContent = 'Todavía no hay un rango para el PDF: faltan avisos útiles.'; return; }
+  b.disabled = true; e.className = 'estado'; e.textContent = 'Armando el PDF';
+  try{
+    await Promise.all([cargarJsPDF(), cargarMembrete()]);
+    armarPDF();
+    e.textContent = 'PDF descargado. Queda en la carpeta de descargas.';
+  }catch(err){
+    e.className = 'estado mal'; e.textContent = 'No se pudo armar el PDF. Revisa la conexión y vuelve a intentarlo.';
+  }
+  b.disabled = false;
+}
+
 /* ---------- 6. Eventos ---------- */
 $('ficha').addEventListener('submit', function(ev){ ev.preventDefault(); buscarTodo(); });
 $('fuentes').addEventListener('click', function(ev){ var b = ev.target.closest('[data-reintentar]'); if(b) reintentar(b.dataset.reintentar); });
@@ -620,6 +805,7 @@ $('pistas').addEventListener('click', function(ev){
 $('mPrecio').addEventListener('input', function(){ var n = pesos(this.value); this.value = n ? '$ ' + n.toLocaleString('es-CO') : ''; });
 $('mAgregar').addEventListener('click', agregarAMano);
 $('copiar').addEventListener('click', copiar);
+$('pdf').addEventListener('click', descargarPDF);
 $('alCompleto').addEventListener('click', pasarAlCompleto);
 
 (async function init(){
@@ -629,6 +815,8 @@ $('alCompleto').addEventListener('click', pasarAlCompleto);
   }catch(e){ usuario = null; }
   if(!usuario){ window.location.href = 'login.html'; return; }
   recuperar();
+  // Nombre del asesor, para la línea «Asesor» del PDF
+  try{ var pf = await sb.from('perfiles_usuarios').select('nombre_completo').eq('id', usuario.id).single(); asesorNombre = (pf && pf.data && pf.data.nombre_completo) ? String(pf.data.nombre_completo).trim() : ''; }catch(e){ asesorNombre = ''; }
 })();
 </script>
 <script src="lomaz-admin-nav.js" defer></script>
