@@ -96,3 +96,15 @@ test("servidor: lee cifras escritas a la colombiana", () => {
   assert.equal(interno.aNumero("62,96 m2"), 62.96);
   assert.equal(interno.aNumero(1800000), 1800000);
 });
+
+test("servidor: si la respuesta quedó cortada, rescata los avisos completos", () => {
+  const bloques = [
+    { type: "web_search_tool_result", content: [{ url: "https://www.metrocuadrado.com/inmueble/venta-apartamento-bogota-pinar-de-suba/175-M5572459", title: "x" }] },
+    { type: "text", text: '{"zona":"Pinar de Suba","barrios":["Pinar de Suba","Campanella"],"comparables":[{"titulo":"A","url":"https://www.metrocuadrado.com/inmueble/venta-apartamento-bogota-pinar-de-suba/175-M5572459","precio":300000000,"area":61,"estrato":3},{"titulo":"B","url":"https://www.metrocuadrado.com/inmueble/venta-apar' }
+  ];
+  const json = interno.leerJSON(bloques);
+  assert.equal(json.rescatado, true);
+  assert.equal(json.comparables.length, 1);
+  assert.deepEqual(json.barrios, ["Pinar de Suba", "Campanella"]);
+  assert.equal(interno.leerJSON([{ type: "text", text: "No pude buscar." }]), null);
+});

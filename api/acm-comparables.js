@@ -89,7 +89,7 @@ function armarEncargo(p, portal){
     lineas.push("Empieza por abrir con web_fetch esta página de resultados (si no existe, busca la correcta): https://www.fincaraiz.com.co/" + p.operacion + "/" + tipoPlural + "/bogota/" + aGuiones(p.barrio));
   }
   lineas.push(
-    "Usa pocas herramientas: máximo tres búsquedas y dos páginas abiertas. Cuando tengas entre 6 y " + MAX_COMPARABLES + " avisos que sirvan, responde.",
+    "Tienes hasta cinco búsquedas y tres páginas abiertas: cambia las palabras entre una búsqueda y otra (el barrio, cada barrio pegado, el conjunto, la localidad) hasta reunir entre 6 y " + MAX_COMPARABLES + " avisos. Reporta también los avisos de la zona que sean de otro estrato o que no digan el estrato: la plataforma decide después cuáles usa. No te quedes con uno o dos avisos si los resultados muestran más.",
     "",
     "RESPUESTA (solo este JSON)",
     '{"zona":"barrio y localidad donde queda el inmueble","barrios":["nombres del barrio y de los barrios pegados que usaste"],"comparables":[{"titulo":"texto corto del aviso","url":"enlace exacto del aviso","precio":354000000,"area":62.96,"estrato":4,"barrio":"barrio que dice el aviso","habitaciones":3,"banos":2,"garajes":1,"antiguedad":"9 a 15 años"}]}',
@@ -102,8 +102,8 @@ function armarEncargo(p, portal){
 /* ============================== 3. La llamada a Claude ============================== */
 
 function herramientas(portal, versionBusqueda, conFetch){
-  const t = [{ type: versionBusqueda, name: "web_search", max_uses: 3, allowed_domains: [portal.dominio] }];
-  if(conFetch) t.push({ type: "web_fetch_20250910", name: "web_fetch", max_uses: 2, allowed_domains: [portal.dominio], max_content_tokens: 14000 });
+  const t = [{ type: versionBusqueda, name: "web_search", max_uses: 5, allowed_domains: [portal.dominio] }];
+  if(conFetch) t.push({ type: "web_fetch_20250910", name: "web_fetch", max_uses: 3, allowed_domains: [portal.dominio], max_content_tokens: 14000 });
   return t;
 }
 
@@ -137,7 +137,7 @@ async function buscarEnPortal(clave, portal, encargo){
     const it = intentos[i];
     if(saltarModelo === it.modelo) continue;
     if(limite - Date.now() < 8000) return fallo(504, "tiempo", "La búsqueda en " + portal.nombre + " tardó más de lo esperado. Vuelve a intentarlo.", { reintentar: true });
-    const cuerpo = { model: it.modelo, max_tokens: 4000, system: VOZ, messages: [{ role: "user", content: encargo }], tools: herramientas(portal, it.busqueda, it.fetch) };
+    const cuerpo = { model: it.modelo, max_tokens: 7000, system: VOZ, messages: [{ role: "user", content: encargo }], tools: herramientas(portal, it.busqueda, it.fetch) };
     if(it.thinking) cuerpo.thinking = it.thinking;
 
     let r = await llamar(clave, cuerpo, limite - Date.now());
@@ -154,7 +154,7 @@ async function buscarEnPortal(clave, portal, encargo){
     const err = (r.datos && r.datos.error) || {}, msj = String(err.message || "");
     if(r.estado === 200){
       const u = r.datos.usage || {};
-      return { ok: true, bloques: bloques, modelo: r.datos.model || it.modelo, uso: { entrada: u.input_tokens || 0, salida: u.output_tokens || 0, busquedas: ((u.server_tool_use || {}).web_search_requests) || 0 } };
+      return { ok: true, bloques: bloques, parada: String(r.datos.stop_reason || ""), modelo: r.datos.model || it.modelo, uso: { entrada: u.input_tokens || 0, salida: u.output_tokens || 0, busquedas: ((u.server_tool_use || {}).web_search_requests) || 0 } };
     }
     if(r.estado === 0) return fallo(504, "tiempo", r.tiempo ? "La búsqueda en " + portal.nombre + " tardó más de lo esperado. Vuelve a intentarlo." : "No se pudo conectar con Claude. Vuelve a intentarlo.", { reintentar: true });
     if(r.estado === 401 || r.estado === 403) return fallo(502, "clave_invalida", "La clave de Claude guardada en Vercel no es válida o fue desactivada.");
@@ -178,7 +178,7 @@ async function buscarEnPortal(clave, portal, encargo){
 
 // Todo lo que las herramientas mostraron de verdad: enlaces de los resultados de búsqueda y texto de las páginas abiertas.
 function loQueSeVio(bloques){
-  const enlaces = [], paginas = [], busquedas = [];
+  const enlaces = [], paginas = [], busquedas = [], tropiezos = [];
   let texto = "";
   bloques.forEach(function(b){
     if(!b) return;
@@ -193,8 +193,10 @@ function loQueSeVio(bloques){
       const doc = b.content.content || {}, src = doc.source || {};
       if(typeof src.data === "string" && src.type === "text") texto += "\n" + src.data;
     }
+    // páginas o búsquedas que la herramienta no pudo traer (el portal no dejó, no existe, etc.)
+    if(/_tool_result$/.test(String(b.type || "")) && b.content && /_error$/.test(String(b.content.type || ""))) tropiezos.push(String(b.type).replace("_tool_result", "") + ": " + String(b.content.error_code || "error"));
   });
-  return { enlaces: enlaces, paginas: paginas, busquedas: busquedas, texto: texto };
+  return { enlaces: enlaces, paginas: paginas, busquedas: busquedas, tropiezos: tropiezos, texto: texto };
 }
 
 // El JSON que escribió Claude: se toma el texto que viene después de la última herramienta.
@@ -205,8 +207,14 @@ function leerJSON(bloques){
   let t = piezas.join("");
   if(t.indexOf("{") < 0) t = bloques.filter(function(b){ return b && b.type === "text" && typeof b.text === "string"; }).map(function(b){ return b.text; }).join("");
   const ini = t.indexOf("{"), fin = t.lastIndexOf("}");
-  if(ini < 0 || fin <= ini) return null;
-  try{ return JSON.parse(t.slice(ini, fin + 1)); }catch(e){ return null; }
+  if(ini >= 0 && fin > ini){ try{ return JSON.parse(t.slice(ini, fin + 1)); }catch(e){} }
+  // Si la respuesta quedó cortada o trae texto mezclado, se rescatan los avisos que sí quedaron completos
+  const comparables = [];
+  (t.match(/\{[^{}]*"url"[^{}]*\}/g) || []).forEach(function(trozo){ try{ comparables.push(JSON.parse(trozo)); }catch(e){} });
+  if(!comparables.length && !/"comparables"\s*:\s*\[\s*\]/.test(t)) return null;
+  const zona = /"zona"\s*:\s*"([^"]*)"/.exec(t), barrios = /"barrios"\s*:\s*(\[[^\]]*\])/.exec(t);
+  let lista = []; try{ lista = barrios ? JSON.parse(barrios[1]) : []; }catch(e){ lista = []; }
+  return { zona: zona ? zona[1] : "", barrios: lista, comparables: comparables, rescatado: true };
 }
 
 // Se queda solo con los avisos del portal, de la operación pedida, con precio y área creíbles y cuyo enlace sí salió en la búsqueda.
@@ -310,13 +318,14 @@ async function atender(req, res){
   if(!b.ok) return responder(res, b.http, b.cuerpo);
 
   const visto = loQueSeVio(b.bloques), json = leerJSON(b.bloques);
-  if(!json) return responder(res, 502, { ok: false, codigo: "respuesta_invalida", mensaje: "La búsqueda en " + pedido.portal.nombre + " no devolvió datos que se puedan leer. Vuelve a intentarlo.", reintentar: true });
+  if(!json) return responder(res, 502, { ok: false, codigo: "respuesta_invalida", mensaje: "La búsqueda en " + pedido.portal.nombre + " no devolvió datos que se puedan leer. Vuelve a intentarlo.", reintentar: true,
+    diag: { parada: b.parada, modelo: b.modelo, busquedas: visto.busquedas.length, paginas: visto.paginas.length, tropiezos: visto.tropiezos.slice(0, 6), bloques: b.bloques.map(function(x){ return String((x && x.type) || "?"); }).join(",").slice(0, 400), cola: b.bloques.filter(function(x){ return x && x.type === "text"; }).map(function(x){ return x.text; }).join("").slice(-300) } });
   const comparables = depurar(json, pedido.portal, pedido.p, visto);
   const barrios = (Array.isArray(json.barrios) ? json.barrios : []).map(function(x){ return limpio(x, 60); }).filter(Boolean).slice(0, 8);
   return responder(res, 200, {
     ok: true, portal: String(cuerpo.portal), zona: limpio(json.zona, 90), barrios: barrios, comparables: comparables,
     descartados: Math.max(0, (Array.isArray(json.comparables) ? json.comparables.length : 0) - comparables.length),
-    busquedas: visto.busquedas.slice(0, 6), paginas: visto.paginas.slice(0, 4), modelo: b.modelo, uso: b.uso
+    busquedas: visto.busquedas.slice(0, 6), paginas: visto.paginas.slice(0, 4), tropiezos: visto.tropiezos.slice(0, 6), parada: b.parada, modelo: b.modelo, uso: b.uso
   });
 }
 
