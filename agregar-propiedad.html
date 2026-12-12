@@ -153,6 +153,28 @@ img,video,iframe{max-width:100%}
 .btn-secondary{display:inline-flex;align-items:center;gap:8px;background:rgba(201,169,110,.12);color:var(--gold);border:1px solid rgba(201,169,110,.45);border-radius:10px;padding:11px 18px;font-family:inherit;font-size:.88rem;font-weight:600;cursor:pointer;line-height:1;transition:background .18s,transform .12s,box-shadow .18s;white-space:nowrap}
 .btn-secondary:hover{background:rgba(201,169,110,.2);transform:translateY(-1px);box-shadow:0 6px 16px rgba(201,169,110,.18)}
 .btn-secondary:active{transform:translateY(0)}
+/* Venta y arriendo: campos y panel que solo aparecen con esa opción (lomaz-par-form.js) */
+.campo-par,.solo-par{display:none}
+.modo-par .campo-par{display:flex}
+.modo-par .solo-par{display:inline}
+.modo-par #grupoPrecio,.modo-par #grupoAdmin,.modo-par #btn-activar-fr{display:none!important}
+.par-intro{grid-column:1/-1;margin:0 0 .4rem;color:var(--txt,#f5f1ea);font-size:.88rem;line-height:1.5}
+fieldset.par-bloque{flex-direction:column;border:1px solid rgba(201,169,110,.4);border-radius:12px;padding:1rem 1.1rem .2rem;margin:0 0 1.2rem}
+.par-bloque legend{padding:0 .5rem;font-family:var(--serif);font-size:1.2rem;color:var(--gold)}
+.campo-par small,.par-nota{color:#8a94a6;font-size:.8rem;font-weight:400;line-height:1.45}
+.par-nota{margin-bottom:.6rem}
+.par-portal{padding:.75rem 0;border-top:1px solid rgba(201,169,110,.22)}
+.par-portal strong{color:var(--gold);font-size:.9rem}
+.par-fila{display:flex;align-items:center;gap:.35rem .7rem;flex-wrap:wrap;padding:.4rem 0;font-size:.88rem}
+.par-negocio{flex:0 0 4.6rem;font-weight:600}
+.par-precio{flex:1 1 8rem}
+.par-chip{padding:2px 9px;border-radius:999px;font-size:.72rem;font-weight:700;white-space:nowrap}
+.par-acc{display:flex;gap:.4rem;flex-wrap:wrap}
+.par-msg{flex:1 1 100%;font-size:.8rem;line-height:1.45;color:#8a94a6;overflow-wrap:anywhere}
+.par-msg.mal{color:#e0a3a3}
+.par-btn{display:inline-block;background:transparent;border:1px solid var(--gold);color:var(--gold);border-radius:7px;padding:.45rem .8rem;font-size:.78rem;font-weight:600;line-height:1.2;font-family:inherit;cursor:pointer;text-decoration:none}
+.par-btn:disabled{opacity:.45;cursor:not-allowed}
+.par-pie{display:flex;gap:.6rem;flex-wrap:wrap;margin-top:.6rem}
 
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -210,13 +232,25 @@ img,video,iframe{max-width:100%}
 
 <div class="card"><h3><i class=lzi data-i=lista></i> Información <em>Básica</em></h3>
 <div class="form-grid">
-<div class="form-group"><label>Tipo de negocio *</label><select id="tipo_operacion"><option value="">Seleccionar</option><option value="venta">Venta</option><option value="arriendo">Arriendo</option><option value="arriendo_temporal">Arriendo Temporal</option><option value="permuta">Permuta</option></select></div>
+<div class="form-group"><label>Tipo de negocio *</label><select id="tipo_operacion"><option value="">Seleccionar</option><option value="venta">Venta</option><option value="arriendo">Arriendo</option><option value="venta_y_arriendo">Venta y arriendo</option><option value="arriendo_temporal">Arriendo Temporal</option><option value="permuta">Permuta</option></select></div>
 <div class="form-group"><label>Tipo de inmueble *</label><select id="tipo_propiedad"><option value="">Seleccionar</option><option value="apartamento">Apartamento</option><option value="apartaestudio">Apartaestudio</option><option value="casa">Casa</option><option value="local">Local Comercial</option><option value="oficina">Oficina</option><option value="bodega">Bodega</option><option value="lote">Lote</option><option value="finca">Finca/Rural</option><option value="parqueadero">Parqueadero</option><option value="consultorio">Consultorio</option><option value="habitacion">Habitación</option></select></div>
 <div class="form-group"><label>Estado de la propiedad *</label><select id="status_propiedad"><option value="borrador">Borrador (no visible)</option><option value="activa" selected>Activa (publicada)</option><option value="pausada">Pausada (oculta temporal)</option><option value="vendida">Vendida</option><option value="arrendada">Arrendada</option><option value="reservada">Reservada</option></select></div>
 <div class="form-group"><label>Exclusiva</label><select id="exclusiva"><option value="no">No</option><option value="si">Si (LoMaz Home exclusiva)</option></select></div>
-<div class="form-group full"><label>Título del aviso *</label><input type="text" id="titulo" placeholder="Ej: Hermoso apartamento en El Poblado con vista panoramica"/></div>
-<div class="form-group"><label>Precio (COP) *</label><input type="number" id="precio" placeholder="Ej: 450000000"/></div>
-<div class="form-group"><label>Administración (COP)</label><input type="number" id="precio_admin" placeholder="0 si no aplica"/></div>
+<p class="par-intro campo-par">Llena este formulario una sola vez. Se crean dos propiedades en LoMaz Home, una en venta y otra en arriendo. Lo que no está en estos dos bloques se copia igual a las dos.</p>
+<fieldset class="par-bloque campo-par" id="bloqueVenta"><legend>Datos de venta</legend>
+<div class="form-group"><label for="precio_venta">Precio de venta (COP) *</label><input type="text" inputmode="numeric" id="precio_venta" placeholder="Ej: 590.000.000" autocomplete="off"/></div>
+<div class="form-group" data-admin><label for="admin_venta">Administración mensual (COP)</label><input type="text" inputmode="numeric" id="admin_venta" placeholder="Vacío si no aplica" autocomplete="off"/></div>
+</fieldset>
+<fieldset class="par-bloque campo-par" id="bloqueArriendo"><legend>Datos de arriendo</legend>
+<div class="form-group"><label for="canon_arriendo">Canon de arriendo mensual (COP) *</label><input type="text" inputmode="numeric" id="canon_arriendo" placeholder="Ej: 3.500.000" autocomplete="off"/></div>
+<div class="form-group" data-admin><label for="admin_arriendo">Administración mensual (COP)</label><input type="text" inputmode="numeric" id="admin_arriendo" placeholder="Vacío si no aplica" autocomplete="off"/></div>
+<div class="form-group" data-admin><label for="admin_incluida">¿La administración está incluida en el canon?</label><select id="admin_incluida"><option value="no">No, se paga aparte</option><option value="si">Sí, está incluida</option></select></div>
+<div class="form-group"><label for="titulo_arriendo">Título del aviso de arriendo *</label><input type="text" id="titulo_arriendo" autocomplete="off"/><small>Lo proponemos a partir del título de venta. Puedes cambiarlo.</small></div>
+<div class="form-group"><label for="descripcion_arriendo">Descripción del aviso de arriendo</label><textarea id="descripcion_arriendo" placeholder="Si la dejas vacía, usamos la misma descripción de la venta."></textarea></div>
+</fieldset>
+<div class="form-group full"><label>Título del aviso<span class="solo-par"> de venta</span> *</label><input type="text" id="titulo" placeholder="Ej: Hermoso apartamento en El Poblado con vista panoramica"/></div>
+<div class="form-group" id="grupoPrecio"><label>Precio (COP) *</label><input type="number" id="precio" placeholder="Ej: 450000000"/></div>
+<div class="form-group" id="grupoAdmin"><label>Administración (COP)</label><input type="number" id="precio_admin" placeholder="0 si no aplica"/></div>
 <div class="form-group"><label>Área construida (m2) *</label><input type="number" step="any" id="m2_construccion" placeholder="Ej: 120"/></div>
 <div class="form-group"><label>Área de terreno (m2)</label><input type="number" step="any" id="m2_terreno" placeholder="Solo casas/lotes/fincas"/></div>
 <div class="form-group"><label>Habitaciones</label><input type="number" id="habitaciones" placeholder="0" min="0" max="20"/></div>
@@ -226,7 +260,7 @@ img,video,iframe{max-width:100%}
 <div class="form-group"><label>AntigÜedad (años)</label><input type="number" id="antiguedad" placeholder="0 si es nuevo" min="0"/></div>
 <div class="form-group"><label>Piso</label><input type="number" id="piso" placeholder="0 si es casa" min="0" max="60"/></div>
 <div class="form-group"><label>Acepta crédito</label><select id="acepta_credito"><option value="si">Si</option><option value="no">No</option></select></div>
-<div class="form-group full"><label>Descripción detallada *</label><textarea id="descripcion" placeholder="Describe el inmueble: acabados, vista, sector, puntos de interes cercanos..."></textarea></div>
+<div class="form-group full"><label>Descripción detallada<span class="solo-par"> (aviso de venta)</span> *</label><textarea id="descripcion" placeholder="Describe el inmueble: acabados, vista, sector, puntos de interes cercanos..."></textarea></div>
 </div></div>
 <div class="nav-btns"><div></div><button class="btn-nav btn-next" onclick="goStep(2)">Siguiente &#8594;</button></div>
 </div>
@@ -404,17 +438,17 @@ const sb=window.supabase.createClient(SURL,SKEY);
 // ===== Generador de copys para redes sociales =====
 function __genCopys(){ var NL=String.fromCharCode(10); var v=function(id){ return ((document.getElementById(id)||{}).value||"").trim(); };
   var tipo=v("tipo_propiedad"), op=v("tipo_operacion"); var tipoCap=tipo? tipo.charAt(0).toUpperCase()+tipo.slice(1) : "Inmueble";
-  var opTxt = op==="arriendo"?"en ARRIENDO":(op==="venta"?"en VENTA":"disponible");
+  var esPar=op==="venta_y_arriendo"; var opTxt = esPar?"en VENTA y ARRIENDO":op==="arriendo"?"en ARRIENDO":(op==="venta"?"en VENTA":"disponible");
   var titulo=v("titulo"), ciudad=v("ciudad"), barrio=v("barrio"), precio=v("precio"), admin=v("precio_admin");
   var hab=v("habitaciones"), ban=v("banos"), gar=v("garajes"), m2c=v("m2_construccion"), m2t=v("m2_terreno"), estrato=v("estrato"), desc=v("descripcion");
   var fmtMoney=function(n){ n=parseFloat(n)||0; return n? ("$"+n.toLocaleString("es-CO")) : ""; };
   var emoji = ({apartamento:"\uD83C\uDFE2",casa:"\uD83C\uDFE1",finca:"\uD83C\uDF3E",lote:"\uD83C\uDF31",local:"\uD83C\uDFEC",oficina:"\uD83D\uDCBC",bodega:"\uD83C\uDFED"})[tipo] || "\uD83C\uDFE0";
   var feats=[]; if(m2c) feats.push("\uD83D\uDCD0 "+m2c+" m2"); if(m2t) feats.push("\uD83C\uDF33 "+m2t+" m2 terreno"); if(hab&&hab!=="0") feats.push("\uD83D\uDECF\uFE0F "+hab+" hab"); if(ban&&ban!=="0") feats.push("\uD83D\uDEBF "+ban+" banos"); if(gar&&gar!=="0") feats.push("\uD83D\uDE97 "+gar+" parq"); if(estrato&&estrato!=="0") feats.push("Estrato "+estrato);
-  var precioLine = precio? ("\uD83D\uDCB0 "+fmtMoney(precio)+(op==="arriendo"?" /mes":"")+((admin&&admin!=="0")?(" + Admin "+fmtMoney(admin)):"")) : "";
+  var precioLine = esPar? ("\uD83D\uDCB0 Venta $"+v("precio_venta")+"  -  Arriendo $"+v("canon_arriendo")+" /mes"+((admin&&admin!=="0")?(" + Admin "+fmtMoney(admin)):"")) : precio? ("\uD83D\uDCB0 "+fmtMoney(precio)+(op==="arriendo"?" /mes":"")+((admin&&admin!=="0")?(" + Admin "+fmtMoney(admin)):"")) : "";
   var ubic = (barrio?barrio:"")+((barrio&&ciudad)?", ":"")+(ciudad?ciudad:"");
-  var tags=["#"+(ciudad||"Colombia").replace(/\s/g,""),"#"+tipoCap.replace(/\s/g,""),(op==="arriendo"?"#Arriendo":"#Venta"),"#FincaRaiz","#Inmobiliaria","#LomazHome"];
+  var tags=["#"+(ciudad||"Colombia").replace(/\s/g,""),"#"+tipoCap.replace(/\s/g,""),(esPar?"#Venta #Arriendo":op==="arriendo"?"#Arriendo":"#Venta"),"#FincaRaiz","#Inmobiliaria","#LomazHome"];
   var igParts=[]; igParts.push(emoji+" "+tipoCap+" "+opTxt+(ubic?(" en "+ubic):"")); if(titulo) igParts.push(titulo); if(precioLine) igParts.push(precioLine); if(feats.length) igParts.push(feats.join("  -  ")); if(desc) igParts.push(desc); igParts.push("\uD83D\uDCF2 Escríbenos por mensaje directo para más información y fotos."); igParts.push(tags.join(" ")); var ig=igParts.join(NL+NL);
-  var fbParts=[]; fbParts.push((op==="arriendo"?"ARRIENDO ":"VENTA ")+tipoCap.toUpperCase()+(ubic?(" - "+ubic.toUpperCase()):"")); if(titulo) fbParts.push(titulo); if(precioLine) fbParts.push(precioLine); if(feats.length) fbParts.push("Caracteristicas:"+NL+feats.map(function(f){return "\u2705 "+f;}).join(NL)); if(desc) fbParts.push(desc); fbParts.push("\uD83D\uDCDE Contáctanos para agendar visita."+NL+"LoMaz Home - Tu inmobiliaria de confianza."); fbParts.push(tags.join(" ")); var fb=fbParts.join(NL+NL);
+  var fbParts=[]; fbParts.push((esPar?"VENTA Y ARRIENDO ":op==="arriendo"?"ARRIENDO ":"VENTA ")+tipoCap.toUpperCase()+(ubic?(" - "+ubic.toUpperCase()):"")); if(titulo) fbParts.push(titulo); if(precioLine) fbParts.push(precioLine); if(feats.length) fbParts.push("Caracteristicas:"+NL+feats.map(function(f){return "\u2705 "+f;}).join(NL)); if(desc) fbParts.push(desc); fbParts.push("\uD83D\uDCDE Contáctanos para agendar visita."+NL+"LoMaz Home - Tu inmobiliaria de confianza."); fbParts.push(tags.join(" ")); var fb=fbParts.join(NL+NL);
   var igEl=document.getElementById("copyInstagram"), fbEl=document.getElementById("copyFacebook"); if(igEl) igEl.value=ig; if(fbEl) fbEl.value=fb; var w=document.getElementById("copysWrap"); if(w) w.style.display="block"; }
 async function __copyText(targetId){ var el=document.getElementById(targetId); var st=document.getElementById("copyStatus"); if(!el) return; try{ el.select(); await navigator.clipboard.writeText(el.value); if(st){ st.textContent="Texto copiado al portapapeles."; setTimeout(function(){ st.textContent=""; },2500); } }catch(e){ try{ document.execCommand("copy"); }catch(_){} } }
 document.addEventListener("DOMContentLoaded",function(){ var b=document.getElementById("btnGenCopys"); if(b) b.addEventListener("click",__genCopys); document.querySelectorAll(".btnCopyTxt").forEach(function(btn){ btn.addEventListener("click",function(){ __copyText(btn.getAttribute("data-target")); }); }); });
@@ -518,6 +552,8 @@ p.className="step-panel"+(i===n?" active":"");
 window.scrollTo({top:0,behavior:"smooth"});
 }
 function validateStep1(){
+const avisoPar=window.LomazParForm?LomazParForm.revisarPaso1():"";
+if(avisoPar){showAlert(avisoPar,"error");return false;}
 const fields=[["tipo_operacion","Tipo de negocio"],["tipo_propiedad","Tipo de inmueble"],["titulo","Titulo"],["precio","Precio"],["m2_construccion","Área construida"],["descripcion","Descripcion"]];
 for(const[id,name]of fields){
 if(!document.getElementById(id).value.trim()){
@@ -537,13 +573,14 @@ hideAlert();return true;
 }
 function buildSummary(){
 const v = id => (document.getElementById(id)||{}).value || "";
+const par = !!window.LomazParForm && LomazParForm.esPar();
 const rows=[
 ["Estado", v("status_propiedad")],
-["Tipo negocio", v("tipo_operacion")],
+["Tipo negocio", par ? "Venta y arriendo" : v("tipo_operacion")],
 ["Tipo inmueble", v("tipo_propiedad")],
 ["Titulo", v("titulo")],
-["Precio","$"+Number(v("precio")||0).toLocaleString("es-CO")+" COP"],
-["Administracion","$"+Number(v("precio_admin")||0).toLocaleString("es-CO")],
+...(par ? LomazParForm.filasResumen() : [["Precio","$"+Number(v("precio")||0).toLocaleString("es-CO")+" COP"]]),
+[par ? "Administración en venta" : "Administracion","$"+Number(v("precio_admin")||0).toLocaleString("es-CO")],
 ["Área construida", v("m2_construccion")+" m2"],
 ["Habitaciones", v("habitaciones")],
 ["Baños", v("banos")],
@@ -635,6 +672,8 @@ metro_zone_id: (document.getElementById("ch-metrocuadrado")&&document.getElement
 metro_sector_id: (document.getElementById("ch-metrocuadrado")&&document.getElementById("ch-metrocuadrado").checked && v("metro_sector_id")) ? parseInt(v("metro_sector_id")) : null,
 asesor_id: currentUser.id
 };
+// «Venta y arriendo»: dos registros y dos avisos por portal (lomaz-par-form.js)
+if(window.LomazParForm&&LomazParForm.esPar()) return LomazParForm.publicar(data);
 addLog("loading","LoMaz Home","Guardando propiedad en la plataforma...");
 setPortalStatus("lomazhome","publishing","Publicando...");
 // Insercion directa - todos los campos mapean a columnas reales
@@ -807,7 +846,8 @@ function marcarPortalesInmobiliarios(){
   if(b) b.textContent = nuevo ? "Quitar los 3" : "Marcar los 3";
 }
 window.marcarPortalesInmobiliarios = marcarPortalesInmobiliarios;
-function confirmarPublicacionPortales(tareas){
+function confirmarPublicacionPortales(tareas,textos){
+  textos=textos||{};
   return new Promise(function(resolve){
     try {
       var autos=tareas.filter(function(t){return !t.asistido;}).map(function(t){return t.name;});
@@ -816,12 +856,13 @@ function confirmarPublicacionPortales(tareas){
       ov.id="ovConfirmPortales";
       ov.style.cssText="position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:1rem";
       var h='<div style="max-width:430px;width:100%;background:#111827;border:1px solid #b8892b;border-radius:14px;padding:1.1rem 1.2rem;color:#e8eefc">';
-      h+='<div style="font-size:1.05rem;font-weight:700;margin-bottom:.5rem">Confirma la publicación en portales</div>';
-      h+='<div style="font-size:.86rem;color:#9aa7bd;margin-bottom:.8rem">La propiedad ya quedo publicada en LoMaz Home. Esto es lo que se enviará ahora:</div>';
+      h+='<div style="font-size:1.05rem;font-weight:700;margin-bottom:.5rem">'+(textos.titulo||'Confirma la publicación en portales')+'</div>';
+      h+='<div style="font-size:.86rem;color:#9aa7bd;margin-bottom:.8rem">'+(textos.intro||'La propiedad ya quedo publicada en LoMaz Home. Esto es lo que se enviará ahora:')+'</div>';
       if(autos.length){ h+='<div style="font-size:.78rem;letter-spacing:.06em;color:#b8892b;font-weight:700">EN PARALELO, AUTOMÁTICO</div><ul style="margin:.2rem 0 .7rem 1.1rem;font-size:.9rem">'+autos.map(function(n){return "<li>"+n+"</li>";}).join("")+"</ul>"; }
       if(asis.length){ h+='<div style="font-size:.78rem;letter-spacing:.06em;color:#9aa7bd;font-weight:700">ASISTIDO, TÚ PEGAS EL TEXTO</div><ul style="margin:.2rem 0 .7rem 1.1rem;font-size:.9rem">'+asis.map(function(n){return "<li>"+n+"</li>";}).join("")+"</ul>"; }
+      if(textos.nota){ h+='<div style="font-size:.84rem;line-height:1.45;border-left:3px solid #b8892b;padding-left:.7rem;margin-bottom:.8rem">'+textos.nota+'</div>'; }
       h+='<div style="font-size:.78rem;color:#9aa7bd;margin-bottom:.9rem">Después puedes revisar el estado de cada aviso en la página Portales.</div>';
-      h+='<div style="display:flex;gap:.5rem;justify-content:flex-end"><button type="button" id="btnNoPortales" style="background:transparent;border:1px solid #475569;color:#e8eefc;border-radius:8px;padding:.5rem .8rem;cursor:pointer">Solo LoMaz Home</button><button type="button" id="btnSiPortales" style="background:linear-gradient(135deg,#b8892b,#8a6620);border:0;color:#fff;border-radius:8px;padding:.5rem .9rem;font-weight:700;cursor:pointer">Si, publicar ahora</button></div></div>';
+      h+='<div style="display:flex;gap:.5rem;justify-content:flex-end"><button type="button" id="btnNoPortales" style="background:transparent;border:1px solid #475569;color:#e8eefc;border-radius:8px;padding:.5rem .8rem;cursor:pointer">Solo LoMaz Home</button><button type="button" id="btnSiPortales" style="background:linear-gradient(135deg,#b8892b,#8a6620);border:0;color:#fff;border-radius:8px;padding:.5rem .9rem;font-weight:700;cursor:pointer">'+(textos.si||'Si, publicar ahora')+'</button></div></div>';
       ov.innerHTML=h;
       document.body.appendChild(ov);
       var fin=function(v){ try { ov.remove(); } catch(_e) {} resolve(v); };
@@ -1001,8 +1042,8 @@ window.publicarEnFacebookMarketplace = async function(propData, propId){
 try {
   var NL = String.fromCharCode(10);
   var tipo = (propData.tipo_propiedad||'').charAt(0).toUpperCase() + (propData.tipo_propiedad||'').slice(1);
-  var op = propData.tipo_operacion === 'venta' ? 'EN VENTA' : (propData.tipo_operacion === 'arriendo' ? 'EN ARRIENDO' : 'DISPONIBLE');
-  var precio = '$' + Number(propData.precio||0).toLocaleString('es-CO') + ' COP';
+  var op = propData.canon_arriendo ? 'EN VENTA Y ARRIENDO' : propData.tipo_operacion === 'venta' ? 'EN VENTA' : (propData.tipo_operacion === 'arriendo' ? 'EN ARRIENDO' : 'DISPONIBLE');
+  var precio = '$' + Number(propData.precio||0).toLocaleString('es-CO') + ' COP' + (propData.canon_arriendo ? ' - Arriendo: $' + Number(propData.canon_arriendo).toLocaleString('es-CO') + ' COP al mes' : '');
   var admin = propData.precio_admin > 0 ? NL + 'Administración: $' + Number(propData.precio_admin).toLocaleString('es-CO') : '';
   var ubic = [propData.barrio, propData.ciudad, propData.departamento].filter(Boolean).join(', ');
   var habs = propData.habitaciones ? NL + 'Habitaciones: ' + propData.habitaciones : '';
@@ -1040,8 +1081,8 @@ window.publicarEnInstagram = async function(propData, propId){
 try {
   var NL = String.fromCharCode(10);
   var tipo = (propData.tipo_propiedad||'').toUpperCase();
-  var op = propData.tipo_operacion === 'venta' ? 'EN VENTA' : 'EN ARRIENDO';
-  var precio = '$' + Number(propData.precio||0).toLocaleString('es-CO') + ' COP';
+  var op = propData.canon_arriendo ? 'EN VENTA Y ARRIENDO' : propData.tipo_operacion === 'venta' ? 'EN VENTA' : 'EN ARRIENDO';
+  var precio = '$' + Number(propData.precio||0).toLocaleString('es-CO') + ' COP' + (propData.canon_arriendo ? ' - Arriendo: $' + Number(propData.canon_arriendo).toLocaleString('es-CO') + ' COP al mes' : '');
   var ubic = [propData.barrio, propData.ciudad].filter(Boolean).join(', ');
   var habs = propData.habitaciones ? propData.habitaciones + ' hab' : '';
   var banos = propData.banos ? propData.banos + ' banos' : '';
@@ -1142,7 +1183,7 @@ try {
   function intFromPlus(val){ if(val===null||val===undefined||val==="") return ""; var s=String(val).replace(/[^0-9]/g,""); return s===""?"":parseInt(s,10); }
   function setVal(id,val){ var el=$(id); if(!el) return; if(val===""||val===null||val===undefined) return; if(el.tagName==="SELECT"){ var ok=false; for(var i=0;i<el.options.length;i++){ if(String(el.options[i].value).toLowerCase()===String(val).toLowerCase()){ el.value=el.options[i].value; ok=true; break; } } if(!ok) return; } else { el.value=val; } el.dispatchEvent(new Event("input",{bubbles:true})); el.dispatchEvent(new Event("change",{bubbles:true})); }
   function mapTipo(t){ t=String(t||"").toLowerCase(); if(t.indexOf("apart")>-1) return "apartamento"; if(t.indexOf("casa")>-1) return "casa"; if(t.indexOf("local")>-1) return "local"; if(t.indexOf("ofic")>-1) return "oficina"; if(t.indexOf("bodega")>-1) return "bodega"; if(t.indexOf("lote")>-1||t.indexOf("rural")>-1) return "lote"; if(t.indexOf("finca")>-1) return "finca"; if(t.indexOf("parqu")>-1) return "parqueadero"; if(t.indexOf("consult")>-1) return "consultorio"; return ""; }
-  function mapOperacion(m){ m=String(m||"").toLowerCase(); if(m.indexOf("arriendo")>-1 && m.indexOf("venta")===-1) return "arriendo"; if(m.indexOf("venta")>-1) return "venta"; return ""; }
+  function mapOperacion(m){ m=String(m||"").toLowerCase(); if(/amb[oa]s/.test(m)||(m.indexOf("arriendo")>-1 && m.indexOf("venta")>-1)) return "venta_y_arriendo"; if(m.indexOf("arriendo")>-1) return "arriendo"; if(m.indexOf("venta")>-1) return "venta"; return ""; }
   function mapDepto(ciudad){ var c=String(ciudad||"").toLowerCase().trim(); var m={ "bogota":"Cundinamarca","bogotá":"Cundinamarca","medellin":"Antioquia","medellín":"Antioquia","cali":"Valle del Cauca","barranquilla":"Atlantico","cartagena":"Bolivar","bucaramanga":"Santander" }; return m[c]||"Otro"; }
   function mapPiso(tp){ tp=String(tp||"").toLowerCase(); if(tp.indexOf("cerám")>-1||tp.indexOf("ceram")>-1) return "ceramica"; if(tp.indexOf("porcel")>-1) return "porcelanato"; if(tp.indexOf("mader")>-1) return "madera"; if(tp.indexOf("marmol")>-1||tp.indexOf("mármol")>-1) return "marmol"; if(tp.indexOf("alfomb")>-1) return "alfombra"; if(tp.indexOf("vinil")>-1) return "vinilo"; if(tp.indexOf("lamin")>-1) return "laminado"; return ""; }
   function g(p,k){ return p[k]!==undefined?p[k]:""; }
@@ -1152,7 +1193,7 @@ try {
     var tipoProp=mapTipo(g(p,"Tipo Inmueble")); setVal("tipo_propiedad",tipoProp); if(!tipoProp) faltan.push("Tipo de propiedad (revisar: "+g(p,"Tipo Inmueble")+")");
     var barrio=String(g(p,"Barrio")||"").trim(); var ciudad=String(g(p,"Ciudad")||"").trim();
     var titulo=[ (tipoProp||g(p,"Tipo Inmueble")), barrio?("en "+barrio):"", ciudad?("- "+ciudad):"" ].filter(Boolean).join(" "); setVal("titulo", titulo.charAt(0).toUpperCase()+titulo.slice(1));
-    var precio=num(g(p,"Precio Venta ($)")); if(tipoOp==="arriendo"){ var c=num(g(p,"Canon Arriendo ($)")); if(c) precio=c; } setVal("precio",precio); if(!precio) faltan.push("Precio (revisar valor del Sheet)");
+    var precio=num(g(p,"Precio Venta ($)")); if(tipoOp==="arriendo"){ var c=num(g(p,"Canon Arriendo ($)")); if(c) precio=c; } setVal("precio",precio); if(tipoOp==="venta_y_arriendo"){ var __can=num(g(p,"Canon Arriendo ($)")); LomazParForm.ponerPrecio("precio_venta",precio); LomazParForm.ponerPrecio("canon_arriendo",__can); if(!__can) faltan.push("Canon de arriendo"); } if(!precio) faltan.push("Precio (revisar valor del Sheet)");
     setVal("precio_admin", num(g(p,"Administración Plena ($)")));
     setVal("m2_construccion", area(g(p,"Área Principal (m²)")));
     setVal("m2_terreno", area(g(p,"Área Lote (m²)")));
@@ -1261,6 +1302,7 @@ try {
       if(h1){ h1.innerHTML = h1.innerHTML.replace(/Agregar/i,'Editar'); }
       document.title = 'Editar Propiedad - LoMaz Home'; try{ var __ef=r.fotos; if(typeof __ef==='string'){ try{__ef=JSON.parse(__ef);}catch(_){ __ef=__ef.split(',').map(function(s){return s.trim();}).filter(Boolean);} } if(Array.isArray(__ef)&&__ef.length){ window.__uploadedFotos=__ef.slice(); if(typeof __syncFotosUrl==='function')__syncFotosUrl(); if(typeof __renderFotoPreviews==='function')__renderFotoPreviews(); } }catch(_fe){ console.error('precarga fotos', _fe); } try{ var __ch=r.caracteristicas||r.amenidades; if(typeof __ch==='string'){ try{__ch=JSON.parse(__ch);}catch(_){ __ch=__ch.split(',').map(function(s){return s.trim();}); } } if(Array.isArray(__ch)&&__ch.length){ var __set={}; __ch.forEach(function(v){ __set[String(v).trim()]=1; }); [].slice.call(document.querySelectorAll('input[name="char"]')).forEach(function(c){ if(__set[String(c.value).trim()]) c.checked=true; }); } }catch(_ce){ console.error('precarga caracteristicas', _ce); } try{ (async function(){ try{ var _sbq = window.__editClient || (typeof getClient==='function' ? await getClient() : null); if(!_sbq) return; var _pp = await _sbq.from('publicaciones_portales').select('estado,url_publicacion').eq('propiedad_id', r.id).eq('portal','fincaraiz').order('fecha',{ascending:false}).limit(1).maybeSingle(); var _row = _pp && _pp.data; if(!_row) return; var _bt = document.getElementById('btn-activar-fr'); if(!_bt) return; _bt.dataset.propId = String(r.id); if(_row.url_publicacion) _bt.dataset.listingId = _row.url_publicacion; _bt.style.display = 'inline-block'; if(_row.estado === 'activo'){ _bt.disabled = true; _bt.textContent = 'Activada en Finca Raíz'; _bt.style.background = 'linear-gradient(135deg,#2a8a4f 0%,#1f6b3c 100%)'; _bt.style.color = '#fff'; } else { _bt.disabled = false; _bt.textContent = 'Activar en Finca Raíz (pasar de Pendiente a Activa)'; } }catch(_be){ console.error('init botón activar FR', _be); } })(); }catch(_bx){}
       try{ if(typeof __syncParqDesdeChecks==="function") __syncParqDesdeChecks(); }catch(_e){}
+      try{ if(window.LomazParForm) LomazParForm.cargarEdicion(r); }catch(_pa){ console.error('carga venta y arriendo', _pa); }
       try{ precargarMetro(r); }catch(_pm){ console.error('precarga Metrocuadrado', _pm); }
     }catch(e){ console.error('prefill err', e); }
   }
@@ -1362,6 +1404,7 @@ try {
           estado: gv('status_propiedad')||'activa', fotos:(gv('fotos_url').trim()?gv('fotos_url').trim().split(',').map(u=>u.trim()).filter(u=>u):null), foto_principal:(gv('fotos_url').trim()?gv('fotos_url').trim().split(',').map(u=>u.trim()).filter(u=>u)[0]:null), amenidades: [].slice.call(document.querySelectorAll('input[name="char"]:checked')).map(function(c){return c.value;}), caracteristicas: [].slice.call(document.querySelectorAll('input[name="char"]:checked')).map(function(c){return c.value;}), updated_at: new Date().toISOString()
         };
         if(__mapeo){ data.metro_city_id = __mapeo.city; data.metro_zone_id = __mapeo.zone; data.metro_sector_id = __mapeo.sector; }
+        if(window.LomazParForm && await LomazParForm.guardarEdicion(data)) return; // «Venta y arriendo»: guarda los dos registros
         var upd = await c.from('propiedades').update(data).eq('id', EDIT_ID).select().single();
         if(upd.error){ alert('Error al guardar cambios: '+upd.error.message); return; }
         if(upd.data) window.__EDIT_ROW = upd.data;
@@ -1461,6 +1504,7 @@ try {
   }
 
   async function render(){
+    if(window.LomazParForm && LomazParForm.reemplazaPanel()) return;
     var panel=document.getElementById("panel4"); if(!panel) return;
     var host=document.getElementById("cardPortalesEdit");
     if(!host){
@@ -1954,6 +1998,8 @@ try {
   if (document.readyState === "loading") { document.addEventListener("DOMContentLoaded", init); } else { init(); }
 })();
 </script>
+<script src="lomaz-par.js"></script>
+<script src="lomaz-par-form.js"></script>
 <script src="lomaz-admin-nav.js" defer></script>
 </body>
 </html>

@@ -537,10 +537,17 @@ function readListingResult(task) {
       }
       // Estado del aviso en Finca Raiz. "activar" siempre pone ACTIVE;
       // "cambiar_estado" acepta INACTIVE (pausar) o DELETED (retirar).
-      const _EST_OK = ["ACTIVE", "INACTIVE", "DELETED", "SOLD", "RENTED"];
-      let _st = String(body.estado || body.status || "ACTIVE").toUpperCase();
-      if (body.accion === "activar") _st = "ACTIVE";
-      if (_EST_OK.indexOf(_st) === -1) _st = "ACTIVE";
+      // La API de Finca Raiz solo conoce ACTIVE, DISABLED y DELETED: pausado, vendido y arrendado se envian como DISABLED.
+      const _EST: Record<string, string> = { ACTIVE: "ACTIVE", DELETED: "DELETED", DISABLED: "DISABLED", INACTIVE: "DISABLED", SOLD: "DISABLED", RENTED: "DISABLED" };
+      const _pedido = body.accion === "activar" ? "ACTIVE" : String(body.estado || body.status || "").toUpperCase();
+      const _st = _EST[_pedido];
+      if (!_st) {
+        // Un estado desconocido nunca debe reactivar un aviso.
+        return new Response(
+          JSON.stringify({ ok: false, status: "error", msg: "Estado no valido para Finca Raiz: " + (_pedido || "vacio") }),
+          { status: 400, headers: { ...CORS, "Content-Type": "application/json" } }
+        );
+      }
       const patchPayload = { listing_id: _lid, client_id: SECRETS.FR_CLIENT, status: _st };
       const rPatch = await fetch(SECRETS.FR_URL + "/listing/status", {
         method: "PATCH", headers: frcolHeaders(), body: JSON.stringify([patchPayload])

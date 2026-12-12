@@ -303,6 +303,7 @@ td strong{font-weight:600;color:#fff}
     </div>
   </div>
 </div>
+<script src="lomaz-par.js"></script>
 <script>
 const K = atob("ZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5LmV5SnBjM01pT2lKemRYQmhZbUZ6WlNJc0luSmxaaUk2SW14dWFXOTFaV0p3ZFhWMWNXTjBjbWQ0YjJsM0lpd2ljbTlzWlNJNkltRnViMjRpTENKcFlYUWlPakUzTnpnd09ETTVOamdzSW1WNGNDSTZNakE1TXpZMU9UazJPSDAuOHctVGNEOEpLa0hRcG55YmFqLUFOei00azRoem5Gb0l3RnJfWmF0cVB0QQ==");
 const U = "https://lniouebpuuuqctrgxoiw.supabase.co";
@@ -335,6 +336,7 @@ async function loadProps(uid) {
                 (perfs || []).forEach(x => { pmap[x.id] = x; });
                     allProps.forEach(p => { const a = pmap[p.asesor_id]; p._asesorNombre = a ? a.nombre_completo : "Sin asignar"; p._asesorFoto = a ? a.avatar_url : ""; });
                       }
+  await LomazPar.marcarPares(sb, allProps);
   updateStats();
   filterProps();
 }
@@ -398,7 +400,7 @@ html += `<div class="prop-card">
 <div class="prop-card-body">
 <div class="prop-card-title"><a href="propiedad.html?id=${p.id}" target="_blank">${p.titulo||"Sin t\u00edtulo"}</a></div>
 <div class="prop-card-loc">${loc}</div>
-<div class="prop-card-badges">${badgeN}${badgeT}${badgeE}</div>
+<div class="prop-card-badges">${badgeN}${p._grupo?`<span class="badge" style="text-transform:none">También en ${_negKey==="venta"?"arriendo":"venta"}</span>`:""}${badgeT}${badgeE}</div>
 ${window._isAdmin?`<div class="prop-card-asesor" style="margin-top:6px;font-size:.82rem;color:#c9a96e;font-weight:600">Asesor: ${p._asesorNombre||"Sin asignar"}</div>`:""}
 </div>
 <div class="prop-card-right">
@@ -438,7 +440,33 @@ function changePage(n) {
   renderPagination();
   window.scrollTo(0, 0);
 }
+// Mensaje que no detiene la página mientras se actualizan los portales.
+function avisoPar(texto) {
+  let a = document.getElementById("avisoPar");
+  if (!a) {
+    a = document.createElement("div");
+    a.id = "avisoPar";
+    a.setAttribute("role", "status");
+    a.style.cssText = "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9999;width:min(520px,calc(100vw - 32px));background:#122036;color:#f5f1ea;border:1px solid #c9a96e;border-radius:12px;padding:14px 18px;font-size:.88rem;line-height:1.5;white-space:pre-line;cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,.45)";
+    a.title = "Cerrar";
+    a.onclick = () => a.remove();
+    document.body.appendChild(a);
+  }
+  a.textContent = texto;
+}
+const parejaDe = id => (allProps || []).find(x => String(x.id) === String(id) && x._grupo);
+
 async function cambiarEstado(id, nuevo) {
+  const par = parejaDe(id);
+  if (par) { // venta y arriendo: los dos registros y sus avisos en portales
+    try {
+      const cambio = await LomazPar.cambiarEstadoTarjeta({ sb, prop: par, nuevo, confirmar: t => confirm(t), avisar: avisoPar });
+      if (cambio) allProps.forEach(x => { if (cambio[x.id]) x.estado = cambio[x.id]; });
+    } catch (e) { alert(e.message); }
+    updateStats();
+    filterProps();
+    return;
+  }
   const { error } = await sb.from("propiedades").update({ estado: nuevo, updated_at: new Date().toISOString() }).eq("id", id);
     if (error) { alert("Error al cambiar estado: " + error.message); return; }
       const p = allProps.find(x => String(x.id) === String(id));
@@ -450,7 +478,21 @@ function editProp(id) {
   window.location.href = "agregar-propiedad.html?id=" + id;
 }
 
-function confirmDelete(id) {
+async function confirmDelete(id) {
+  const par = parejaDe(id);
+  if (par) {
+    try {
+      const r = await LomazPar.revisarPar({ sb, prop: par });
+      if (r.vivos.length) { alert("Este inmueble todavía tiene avisos en los portales. Entra a Editar, paso Portales, y retíralos antes de eliminarlo:\n• " + r.vivos.join("\n• ")); return; }
+      if (!confirm("Este inmueble está en venta y en arriendo. Se eliminan los dos registros y no se puede deshacer.\n\n¿Los eliminamos?")) return;
+      const { error } = await sb.from("propiedades").delete().in("id", r.ids);
+      if (error) { alert("Error al eliminar: " + error.message); return; }
+      allProps = allProps.filter(p => !r.ids.some(x => String(x) === String(p.id)));
+      updateStats();
+      filterProps();
+    } catch (e) { alert(e.message); }
+    return;
+  }
   deleteId = id;
   document.getElementById("deleteModal").classList.remove("hidden");
   document.getElementById("confirmDelete").onclick = async function() {
@@ -486,12 +528,13 @@ async function doReasignar(){
   if(!nuevo){ alert("Selecciona un asesor."); return; }
   const btn = document.getElementById("confirmReasignar");
   btn.disabled = true; const prev = btn.textContent; btn.textContent = "Guardando...";
-  const { error } = await sb.from("propiedades").update({ asesor_id: nuevo, updated_at: new Date().toISOString() }).eq("id", reasignarId);
+  const par = parejaDe(reasignarId); // la venta y el arriendo siempre quedan con el mismo asesor
+  const ids = par ? allProps.filter(p => p._grupo === par._grupo).map(p => p.id) : [reasignarId];
+  const { error } = await sb.from("propiedades").update({ asesor_id: nuevo, updated_at: new Date().toISOString() }).in("id", ids);
   btn.disabled = false; btn.textContent = prev;
   if(error){ alert("Error al reasignar: " + error.message); return; }
   const a = (window._asesores||[]).find(x => x.id === nuevo);
-  const prop = (allProps||[]).find(p => String(p.id) === String(reasignarId));
-  if(prop){ prop.asesor_id = nuevo; prop._asesorNombre = a ? a.nombre_completo : "Sin asignar"; prop._asesorFoto = a ? a.avatar_url : ""; }
+  (allProps||[]).filter(p => ids.some(x => String(x) === String(p.id))).forEach(prop => { prop.asesor_id = nuevo; prop._asesorNombre = a ? a.nombre_completo : "Sin asignar"; prop._asesorFoto = a ? a.avatar_url : ""; });
   closeReasignar();
   filterProps();
 }
