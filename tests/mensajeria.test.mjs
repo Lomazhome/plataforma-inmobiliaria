@@ -320,10 +320,10 @@ test("tras la primera información del inmueble, el código envía solo la autor
   assert.ok(repo.st.contactos[0].consent_at);
 });
 
-test("autorización corta: enlace a la política, botones Sí/No, y un «sí» escrito justo después cuenta; más tarde ya no", async () => {
+test("autorización corta: enlace a la política, botones Autorizo/No autorizo, y un «sí» escrito justo después cuenta; más tarde ya no", async () => {
   assert.ok(T.MENSAJES.autorizacion_interesado.length < 220);
   assert.match(T.MENSAJES.autorizacion_interesado, /politica-de-datos\.html/);
-  assert.deepEqual(T.BOTONES_AUTORIZACION.map(function(b){ return b.titulo; }), ["Sí", "No"]);
+  assert.deepEqual(T.BOTONES_AUTORIZACION.map(function(b){ return b.titulo; }), ["Autorizo", "No autorizo"]);
   const repo = repoFalso(), agente = crearAgente({ repo: repo, claude: claudeFalso([texto("Es el de Colina."), texto("¿Cuál es tu nombre completo?")]) });
   await agente.atender(msg("me interesa el LH-7"));
   const r = await agente.atender(msg("Sí"));

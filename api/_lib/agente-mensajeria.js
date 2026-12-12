@@ -407,7 +407,7 @@ function crearAgente(dep){
     if(pendienteTipo){
       if(entrada.tipo === "boton" && (entrada.botonId === "autorizo" || entrada.botonId === "no_autorizo")) decision = entrada.botonId;
       else decision = respuestaAutorizacion(textoCliente);
-      // Un «sí» o «no» a secas solo cuenta si lo último que se le envió fue la pregunta «¿Aceptas?».
+      // Un «sí» o «no» a secas solo cuenta si lo último que se le envió fue la pregunta de autorización.
       const seco = sinTildes(textoCliente).trim().replace(/[.!¡\s]+$/g, "");
       if(!decision && (seco === "si" || seco === "no")){
         const enviados = (await repo.historial(conv.id, 8)).filter(function(m){ return m.direccion === "salida"; });

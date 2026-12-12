@@ -18,7 +18,7 @@ const MENSAJES = {
   aviso: "Hola, soy Lomi, el asistente digital de LoMaz Home. Funciono con inteligencia artificial y el equipo revisa las conversaciones. Responsable de tus datos: Salomón Mazabell Torres Barrera (LoMaz Home), Bogotá · lomazhome@gmail.com · 300 330 0343. Uso tus mensajes, tu número o usuario, el nombre de tu perfil y el anuncio desde el que escribes solo para atender tu consulta sobre inmuebles, con proveedores tecnológicos que operan fuera de Colombia. Puedes conocer, actualizar, rectificar o pedir que borremos tus datos, y si prefieres, atenderte por correo o teléfono. Si sigues escribiendo, entiendo que estás de acuerdo con este uso. Política: " + POLITICA_URL,
 
   // Autorización expresa antes de guardar datos o pasar a un asesor (art. 12 de la Ley 1581).
-  // Versión corta (v3, 12 dic 2026, pedida por Salomón): el texto completo vive en la política enlazada.
+  // Versión corta (v4, 12 dic 2026, pedida por Salomón): el texto completo vive en la política enlazada.
   autorizacion_interesado: "Para continuar necesito saber si aceptas nuestros términos y condiciones de tratamiento de datos personales. Puedes leerlos aquí: " + POLITICA_URL,
 
   autorizacion_propietario: "Para continuar necesito saber si aceptas nuestros términos y condiciones de tratamiento de datos personales. Puedes leerlos aquí: " + POLITICA_URL,
@@ -36,16 +36,16 @@ const MENSAJES = {
 
 // El texto legal completo va en un mensaje aparte (puede pasar de 1.024 caracteres, el límite
 // de WhatsApp para mensajes con botones) y justo después esta pregunta con los botones.
-const PREGUNTA_AUTORIZACION = "¿Aceptas?";
+const PREGUNTA_AUTORIZACION = "¿Autorizas el tratamiento de tus datos personales?";
 
 // Botones de la autorización (WhatsApp permite títulos de hasta 20 caracteres).
 const BOTONES_AUTORIZACION = [
-  { id: "autorizo", titulo: "Sí" },
-  { id: "no_autorizo", titulo: "No" }
+  { id: "autorizo", titulo: "Autorizo" },
+  { id: "no_autorizo", titulo: "No autorizo" }
 ];
 
 // Versión de cada texto de autorización: se guarda como prueba junto con la aceptación.
-const VERSION_TEXTO = { interesado: "chat-interesado-v3", propietario: "chat-propietario-v3", aviso: "aviso-chat-v2" };
+const VERSION_TEXTO = { interesado: "chat-interesado-v4", propietario: "chat-propietario-v4", aviso: "aviso-chat-v2" };
 
 // Textos legales: no se pueden reemplazar desde el panel, porque la versión que se guarda
 // como prueba (VERSION_TEXTO) tiene que corresponder exactamente al texto que vio la persona.
