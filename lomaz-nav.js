@@ -387,7 +387,7 @@ function bMob() {
 }
 
 // === ARIA: Motor de captacion de leads ===
-const LEAD={intencion:null,nombre:null,whatsapp:null,email:null,zona:null,tipo_inmueble:null,habitaciones:null,area_m2:null,precio_esperado:null,presupuesto_aprox:null,mensaje_libre:'',consentimiento:false};
+const LEAD={intencion:null,nombre:null,whatsapp:null,email:null,zona:null,tipo_inmueble:null,habitaciones:null,area_m2:null,precio_esperado:null,presupuesto_aprox:null,ocupacion:null,franja_visita:null,propietario:false,mensaje_libre:'',consentimiento:false};
 let LEAD_STEP='idle';
 let RETRY=0;
 const HIST=[];
@@ -404,10 +404,15 @@ function cleanName(s){
   n=n.replace(/[^A-Za-zÁÉÍÓÚáéíóúñÑ\s'-]/g,'').trim().replace(/\s+/g,' ');
   return n.substring(0,80);
 }
+// Dueño que quiere poner su inmueble en arriendo (no alguien que busca dónde vivir).
+const RX_DUENO=/\b(tengo|mi|nuestro|nuestra)\s+(un|una)?\s*(apartamento|apto|casa|local|oficina|inmueble|propiedad|bodega|lote)|soy propietari|soy (el|la) duen|para arrendar mi|poner en arriendo|arrendar(lo|la)\b/;
+function esDuenoArriendo(t){return RX_DUENO.test(norm(t));}
+function esPropietario(){return LEAD.intencion==='venta'||(LEAD.intencion==='arriendo'&&LEAD.propietario);}
 function detectIntent(t){
   const x=norm(t);
+  if(/arriend|arrend|alquil|rentar/.test(x)&&!/\bvend/.test(x)&&esDuenoArriendo(x)) return 'arriendo';
   if(/\bvend(o|er|emos|iendo)\b|deseo vender|quiero vender|soy propietari|tengo (un|una) (apartamento|apto|casa|local|oficina|propiedad|inmueble|finca)|consignar|publicar mi/.test(x)) return 'venta';
-  if(/\barriend(o|ar|amiento)\b|alquil(o|ar|er)|rentar|en renta/.test(x)) return 'arriendo';
+  if(/\barriend(o|ar|amiento)\b|\barrend(ar|o|emos|amos)\b|alquil(o|ar|er)|rentar|en renta/.test(x)) return 'arriendo';
   if(/\bcompr(o|ar|ando)\b|busco (un|una|apartamento|apto|casa)|estoy buscando|interesa(do|da) en (un|una)/.test(x)) return 'compra';
   return null;
 }
@@ -453,7 +458,7 @@ function guardarChatAria(){
 // Pasa a la persona a Contactos. Si el servidor no responde, la guarda directo para no perderla.
 async function saveLead(){
   clearTimeout(ARIA_TIMER);
-  LEAD.propietario=LEAD.intencion==='arriendo'&&/\b(tengo|mi|nuestro|nuestra)\s+(un|una)?\s*(apartamento|apto|casa|local|oficina|inmueble|propiedad|bodega|lote)|soy propietari|para arrendar mi|poner en arriendo/.test(norm(LEAD.mensaje_libre));
+  LEAD.propietario=LEAD.intencion==='arriendo'&&(LEAD.propietario||esDuenoArriendo(LEAD.mensaje_libre));
   try{if(await ariaEnviar({lead:LEAD}))return;}catch(e){}
   try{
     if(!window.supabase||!window.supabase.createClient)return;
@@ -473,16 +478,45 @@ async function saveLead(){
     }]);
   }catch(e){console.warn('saveLead',e);}
 }
+// Opciones de la visita de captación: de día, para que las fotos salgan con luz natural.
+const FRANJAS=['Mañana entre semana (9 a 11 a. m.)','Tarde entre semana (2 a 4 p. m.)','Sábado en la mañana','Sin visita por ahora'];
+const PREGUNTADO={};
 function nextQuestion(){
   if(!LEAD.intencion) return '¿Quieres comprar, vender o arrendar? Cuéntame en una frase qué necesitas.';
   if(!LEAD.nombre){LEAD_STEP='nombre';return '¡Perfecto! Para que un asesor te contacte necesito unos datos rápidos. ¿Cuál es tu nombre?';}
   if(!LEAD.email){LEAD_STEP='email';return 'Gracias '+LEAD.nombre.split(' ')[0]+'. ¿Cuál es tu correo electrónico?';}
   if(!LEAD.whatsapp){LEAD_STEP='whatsapp';return '¿Cuál es tu número de WhatsApp (10 dígitos)?';}
   if(LEAD.intencion==='venta'&&!hasDetailInfo()){LEAD_STEP='detalle_venta';return 'Cuéntame en una frase: área aproximada (m²), número de habitaciones y precio que esperas por la propiedad.';}
+  if(LEAD.intencion==='arriendo'&&LEAD.propietario&&!hasDetailInfo()){LEAD_STEP='detalle_venta';return 'Cuéntame en una frase: área aproximada (m²), número de habitaciones y canon mensual que esperas.';}
   if(LEAD.intencion==='compra'&&!hasDetailInfo()){LEAD_STEP='detalle_compra';return '¿Qué tipo de inmueble buscas, en qué zona y cuál es tu presupuesto aproximado?';}
-  if(LEAD.intencion==='arriendo'&&!hasDetailInfo()){LEAD_STEP='detalle_arriendo';return '¿Qué tipo de inmueble quieres arrendar, en qué zona y cuál es tu presupuesto mensual?';}
+  if(LEAD.intencion==='arriendo'&&!LEAD.propietario&&!hasDetailInfo()){LEAD_STEP='detalle_arriendo';return '¿Qué tipo de inmueble quieres arrendar, en qué zona y cuál es tu presupuesto mensual?';}
+  if(esPropietario()){
+    // Camino del propietario: calificar, ofrecer el diagnóstico y dejar la visita pedida.
+    if((!LEAD.zona||!LEAD.tipo_inmueble)&&!PREGUNTADO.zona){LEAD_STEP='zona_tipo';PREGUNTADO.zona=1;return '¿En qué barrio queda y qué es: apartamento, casa, local u oficina?';}
+    if(!LEAD.ocupacion){LEAD_STEP='ocupacion';return 'Hoy el inmueble ¿está desocupado, lo habitas tú o tiene arrendatario?';}
+    if(!LEAD.franja_visita){LEAD_STEP='visita';return 'Te ofrecemos el Diagnóstico LO MÁS, sin costo y sin compromiso: en una visita corta revisamos precio, competencia y demanda de tu inmueble con datos reales de la zona, y si quieres tomamos fotos. Para que salgan con buena luz natural, ¿qué te queda mejor?<br>1. '+FRANJAS[0]+'<br>2. '+FRANJAS[1]+'<br>3. '+FRANJAS[2]+'<br>4. Por ahora solo quiero el análisis, sin visita';}
+  }
   if(!LEAD.consentimiento){LEAD_STEP='consent';return TEXTO_AUTORIZACION;}
   LEAD_STEP='done';return finalizeLead();
+}
+// Lee la respuesta sobre quién ocupa el inmueble. Lo que no entienda lo guarda tal cual.
+function leerOcupacion(t){
+  const x=norm(t);
+  if(/arrendatari|arrendad|inquilin|tiene arriendo|alquilad/.test(x)) return 'Con arrendatario';
+  if(/desocupad|vaci|nadie|libre/.test(x)) return 'Desocupado';
+  if(/\b(yo|vivo|vivimos|habito|lo habito|la habito|mi familia|nosotros)\b/.test(x)) return 'Lo habita el propietario';
+  const c=(t||'').replace(/<[^>]*>/g,'').trim();
+  return c.length>=2?c.slice(0,60):null;
+}
+// Lee la franja elegida (número o palabras). Null si no se entiende.
+function leerFranja(t){
+  const x=norm(t).trim();
+  const n=x.match(/^\s*([1-4])\b/); if(n) return FRANJAS[parseInt(n[1],10)-1];
+  if(/solo|sin visita|no quiero (la )?visita|todavia no|aun no|despues|mas adelante|por ahora no/.test(x)) return FRANJAS[3];
+  if(/sabado/.test(x)) return FRANJAS[2];
+  if(/tarde/.test(x)) return FRANJAS[1];
+  if(/manana|temprano/.test(x)) return FRANJAS[0];
+  return null;
 }
 // Texto exacto que la persona acepta en el chat. Si se cambia, sube CONSENT_VERSION en api/aria-chat.js.
 const TEXTO_AUTORIZACION='Para que un asesor te contacte necesito tu autorización: ¿autorizas a LoMaz Home a guardar y usar tu nombre, correo, WhatsApp y esta conversación para atender tu solicitud y contactarte por teléfono, correo o WhatsApp, incluido su almacenamiento en servidores de proveedores fuera de Colombia, según la Ley 1581 de 2012 y nuestra <a href="politica-de-datos.html" target="_blank" rel="noopener" style="color:var(--lm-gold-dark);text-decoration:underline">Política de Tratamiento de Datos</a>? Puedes revocarla cuando quieras escribiendo a lomazhome@gmail.com. Responde sí o no.';
@@ -491,6 +525,10 @@ function finalizeLead(){
     saveLead();
     const wa=(window.LH_WHATSAPP_ASESOR||'573003300343');
     const txt=encodeURIComponent('Hola, soy '+LEAD.nombre+'. Vengo del chat de LoMaz Home. Intención: '+LEAD.intencion+'.');
+    if(esPropietario()&&LEAD.franja_visita){
+      const sinVisita=LEAD.franja_visita===FRANJAS[3];
+      return '¡Listo '+LEAD.nombre.split(' ')[0]+'! Un asesor te escribe al '+LEAD.whatsapp+(sinVisita?' para enviarte el análisis de tu inmueble.':' para confirmar el día de la visita ('+LEAD.franja_visita.toLowerCase()+').')+' Si quieres escribir ya, contáctanos por <a href="https://wa.me/'+wa+'?text='+txt+'" target="_blank" rel="noopener" style="color:#25D366;font-weight:600;text-decoration:underline">WhatsApp</a>';
+    }
     return '¡Listo '+LEAD.nombre.split(' ')[0]+'! Un asesor te contactará al '+LEAD.whatsapp+' muy pronto. Si quieres escribir ya, contáctanos por <a href="https://wa.me/'+wa+'?text='+txt+'" target="_blank" rel="noopener" style="color:#25D366;font-weight:600;text-decoration:underline">WhatsApp</a>';
   }
   return 'Entendido, no guardo tus datos. Si cambias de opinión, escríbeme.';
@@ -558,7 +596,8 @@ async function resp(m){
   if(!LEAD.intencion){
     // Primero las preguntas informativas (zonas, inventario, gastos, crédito); luego la intención
     const it=detectIntent(txt);
-    if(it==='venta'){LEAD.intencion=it;RETRY=0;return nextQuestion();}
+    if(it==='arriendo'&&esDuenoArriendo(txt)) LEAD.propietario=true;
+    if(it==='venta'||(it==='arriendo'&&LEAD.propietario)){LEAD.intencion=it;RETRY=0;return nextQuestion();}
     const kb=kbAnswerAria(txt);
     if(kb) return kb;
     if(it){LEAD.intencion=it;RETRY=0;return nextQuestion();}
@@ -586,6 +625,20 @@ async function resp(m){
     if(/\b(si|sí|acepto|claro|ok|de acuerdo)\b/i.test(txt)&&txt.length<20){RETRY++;return 'Necesito un poco más de información sobre la propiedad. ¿Puedes contarme área (m²), número de habitaciones y precio que esperas?';}
     if(!/\d/.test(txt)){RETRY++;return RETRY>=2?'Para que el asesor te haga una propuesta seria necesito al menos un dato numérico: área en m², habitaciones o precio esperado.':'Necesito datos del inmueble. ¿Cuál es el área aproximada en m², cuántas habitaciones tiene y qué precio esperas?';}
     LEAD.precio_esperado=txt.substring(0,200);RETRY=0;return nextQuestion();
+  }
+  if(LEAD_STEP==='zona_tipo'){
+    if(!LEAD.zona){const z=txt.replace(/<[^>]*>/g,'').replace(/\b(es|un|una|el|la|en|queda|apartamento|apto|casa|local|oficina|penthouse|bodega|lote)\b/gi,' ').replace(/[,.;]+/g,' ').replace(/\s+/g,' ').trim();if(z.length>=3)LEAD.zona=z.slice(0,80);}
+    RETRY=0;return nextQuestion();
+  }
+  if(LEAD_STEP==='ocupacion'){
+    const o=leerOcupacion(txt);
+    if(!o){RETRY++;return '¿Está desocupado, lo habitas tú o tiene arrendatario?';}
+    LEAD.ocupacion=o;RETRY=0;return nextQuestion();
+  }
+  if(LEAD_STEP==='visita'){
+    let f=leerFranja(txt);
+    if(!f){RETRY++;if(RETRY<2)return 'Respóndeme con el número: 1 mañana entre semana, 2 tarde entre semana, 3 sábado en la mañana o 4 solo el análisis.';f=txt.replace(/<[^>]*>/g,'').trim().slice(0,60)||FRANJAS[3];}
+    LEAD.franja_visita=f;RETRY=0;return nextQuestion();
   }
   if(LEAD_STEP==='detalle_compra'){
     if(/\b(si|sí|acepto|claro|ok|de acuerdo)\b/i.test(txt)&&txt.length<20){RETRY++;return '¿Puedes contarme qué tipo de inmueble buscas, en qué zona y cuál es tu presupuesto aproximado?';}

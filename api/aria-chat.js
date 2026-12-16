@@ -86,7 +86,8 @@ function validarLead(l){
     zona: corto(l.zona, 80), tipo_inmueble: corto(l.tipo_inmueble, 40),
     habitaciones: entero(l.habitaciones, 30), m2: entero(l.area_m2, 100000),
     detalle: corto(l.precio_esperado || l.presupuesto_aprox, 200),
-    propietario: l.propietario === true
+    propietario: l.propietario === true,
+    ocupacion: corto(l.ocupacion, 60), franja_visita: corto(l.franja_visita, 60)
   } };
 }
 
@@ -100,7 +101,20 @@ function tipoYNegocio(d){
 
 function resumen(d){
   const q = { venta: "Quiere vender", compra: "Quiere comprar", arriendo: d.propietario ? "Quiere arrendar su inmueble" : "Busca en arriendo" }[d.intencion] || "Escribió en el chat";
-  return [q, d.tipo_inmueble, d.zona ? "en " + d.zona : null].filter(Boolean).join(" ") + (d.detalle ? ". Dijo: «" + d.detalle + "»" : "");
+  return [q, d.tipo_inmueble, d.zona ? "en " + d.zona : null].filter(Boolean).join(" ") + (d.detalle ? ". Dijo: «" + d.detalle + "»" : "")
+    + (d.ocupacion ? ". Ocupación: " + d.ocupacion : "") + (d.franja_visita ? ". Visita: " + d.franja_visita : "");
+}
+
+// Propietario que pasó por el camino de captación del chat: queda con la próxima acción para hoy,
+// así sale en «Para hoy» de Contactos y en el resumen de la mañana.
+const SIN_VISITA = "Sin visita por ahora";
+function proximaAccion(d, tn, ahora){
+  if(tn.tipo !== "propietario" || !d.franja_visita) return {};
+  const hoy = new Date(ahora.getTime() - 5 * 3600 * 1000).toISOString().slice(0, 10);
+  const accion = d.franja_visita === SIN_VISITA
+    ? "Enviarle el Diagnóstico LO MÁS (aún no quiere visita)"
+    : "Confirmar visita de captación · prefiere " + d.franja_visita;
+  return { proxima_accion: accion.slice(0, 200), proxima_fecha: hoy };
 }
 
 async function guardarConversacion(repo, sesion, mensajes, pagina, nombre){
@@ -111,7 +125,7 @@ async function guardarConversacion(repo, sesion, mensajes, pagina, nombre){
 async function guardarContacto(repo, d, mensajes, origen, sesion, ahora){
   const tn = tipoYNegocio(d), pagina = corto(origen.pagina, 300);
   const comprador = tn.tipo !== "propietario";
-  const id = await repo.guardarContacto({
+  const id = await repo.guardarContacto(Object.assign({
     nombre: d.nombre, telefono: d.telefono, email: d.email,
     tipo: tn.tipo, negocio: tn.negocio, mensaje: resumen(d),
     zona: comprador ? null : d.zona, zonas_interes: comprador ? d.zona : null,
@@ -124,7 +138,7 @@ async function guardarContacto(repo, d, mensajes, origen, sesion, ahora){
     utm_campaign: corto(origen.utm_campaign, 200), utm_content: corto(origen.utm_content, 200),
     pagina_origen: pagina,
     consent_at: ahora.toISOString(), consent_version: CONSENT_VERSION, consent_canal: CANAL, consent_pagina: pagina
-  });
+  }, proximaAccion(d, tn, ahora)));
   if(!id) throw new Error("El contacto no quedó guardado");
   await repo.anotarContacto(id, "Conversación con ARIA en la página web (" + mensajes.length + " mensajes). " + resumen(d),
     { canal: CANAL, sesion: sesion, consent_version: CONSENT_VERSION, mensajes: mensajes });
@@ -185,4 +199,5 @@ module.exports.crearManejador = crearManejador;
 module.exports.validarLead = validarLead;
 module.exports.anonimizar = anonimizar;
 module.exports.tipoYNegocio = tipoYNegocio;
+module.exports.proximaAccion = proximaAccion;
 module.exports.CONSENT_VERSION = CONSENT_VERSION;
