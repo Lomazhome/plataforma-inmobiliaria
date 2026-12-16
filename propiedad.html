@@ -10,6 +10,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="lomaz-contacto.js"></script>
 <script src="lomaz-interes.js"></script>
+<script src="lomaz-guion-reel.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
@@ -192,6 +193,56 @@ nav.top .links{letter-spacing:0;font-size:.9375rem;font-weight:500}
       amenHtml+ mapHtml+
     '</div>'+sideHtml+'</div>';
   if(__visitante && window.lhFormularioInteres) lhFormularioInteres(document.getElementById('lhInteres'),{db:SB,propiedad:p,asesor:asrId?asrName:'',precio:fmtPrice(p.precio)});
+  /* Guion de Reel del inmueble: solo lo ve el equipo con la sesión iniciada */
+  if(!__visitante && window.LomazGuionReel){
+    var GR=window.LomazGuionReel, RK='lh_reel_'+ID, reelDatos=null;
+    var cont=document.querySelector('.layout .content');
+    if(cont){
+      var sec=document.createElement('div'); sec.className='sec'; sec.id='lhReel';
+      sec.innerHTML='<h2>Guion de Reel</h2><div class="rule"></div><p class="desc" style="margin-bottom:14px">Guion listo para grabar el recorrido de este inmueble, con los planos y el texto para Instagram y TikTok. Solo lo ve el equipo.</p><div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="btn btn-gold" id="lhReelBtn" style="width:auto;padding:12px 20px">Escribir guion de Reel</button><button type="button" class="btn btn-ghost" id="lhReelCopiar" style="width:auto;padding:12px 20px;display:none">Copiar todo</button></div><div id="lhReelOut" style="margin-top:16px"></div>';
+      cont.appendChild(sec);
+      var btnR=document.getElementById('lhReelBtn'), out=document.getElementById('lhReelOut'), btnC=document.getElementById('lhReelCopiar');
+      function copiar(t,b){ var prev=b.textContent; function ok(){b.textContent='Copiado';setTimeout(function(){b.textContent=prev;},1500);} if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(ok,function(){window.prompt('Copia el texto:',t);});}else{window.prompt('Copia el texto:',t);} }
+      function pintar(d){
+        reelDatos=d; var h='';
+        if(d.plantilla) h+='<div style="background:rgba(201,169,110,.08);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:13px;color:#cdd6e4">Hecho con la plantilla de respaldo, sin IA: revísalo antes de grabar.'+(d.motivo?' '+esc(d.motivo):'')+'</div>';
+        (d.secciones||[]).forEach(function(s,si){
+          h+='<div style="margin:6px 0 10px;color:var(--gold);font-weight:600;letter-spacing:.04em;font-size:13px;text-transform:uppercase">'+esc(s.titulo)+'</div>';
+          (s.bloques||[]).forEach(function(b,bi){
+            h+='<div style="background:#0f1c30;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:6px"><span style="font-size:13px;color:#9fb0c8">'+esc(b.etiqueta)+'</span><button type="button" data-s="'+si+'" data-b="'+bi+'" class="lhReelCp" style="background:none;border:1px solid var(--line);color:#e8edf5;border-radius:8px;padding:4px 10px;font-size:12px;cursor:pointer">Copiar</button></div><div style="white-space:pre-wrap;font-size:14.5px;line-height:1.55">'+esc(b.texto)+'</div></div>';
+          });
+          (s.notas||[]).forEach(function(n){ h+='<p style="font-size:12.5px;color:#9fb0c8;margin:-2px 0 10px">'+esc(n)+'</p>'; });
+        });
+        if(d.fecha) h+='<p style="font-size:12px;color:#7d8ca3">Escrito el '+esc(new Date(d.fecha).toLocaleString('es-CO',{dateStyle:'medium',timeStyle:'short'}))+'. Si cambias los datos del inmueble, pulsa «Escribir otro».</p>';
+        out.innerHTML=h; btnC.style.display=''; btnR.textContent='Escribir otro';
+        Array.prototype.forEach.call(out.querySelectorAll('.lhReelCp'),function(b){ b.onclick=function(){ var bl=d.secciones[+b.getAttribute('data-s')].bloques[+b.getAttribute('data-b')]; copiar(bl.texto,b); }; });
+      }
+      try{ var guardado=JSON.parse(localStorage.getItem(RK)||'null'); if(guardado&&guardado.secciones) pintar(guardado); }catch(_g){}
+      btnC.onclick=function(){ if(reelDatos) copiar(GR.textoPlano(reelDatos.secciones,'Reel · '+(p.titulo||'')),btnC); };
+      btnR.onclick=async function(){
+        btnR.disabled=true; btnR.textContent='Escribiendo…'; out.innerHTML='<div class="center-msg" style="padding:20px 0"><div class="spinner"></div>Claude está escribiendo el guion (puede tardar hasta un minuto)…</div>';
+        var r=null, motivo='';
+        for(var i=0;i<3;i++){
+          try{
+            var ses=(await SB.auth.getSession()).data.session;
+            var resp=await fetch('/api/agente-marketing',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(ses?ses.access_token:'')},body:JSON.stringify(GR.pedido(p))});
+            try{ r=await resp.json(); }catch(_j){ r={ok:false,codigo:(resp.status===404||resp.status===405)?'sin_funcion':'error',mensaje:'El servidor respondió con un error ('+resp.status+').',reintentar:resp.status>=502}; }
+          }catch(_n){ r={ok:false,codigo:'red',mensaje:'No hay conexión con el servidor.',reintentar:true}; }
+          if(r&&r.ok) break;
+          if(!(r&&r.reintentar)||i===2) break;
+          await new Promise(function(ok){setTimeout(ok,((r.esperar||3)+i*3)*1000);});
+        }
+        var d;
+        if(r&&r.ok&&r.pieza&&r.pieza.secciones){ d={secciones:GR.conEnlace(r.pieza.secciones,p),fecha:new Date().toISOString()}; }
+        else{
+          motivo=(r&&r.codigo==='sin_clave')?'Falta conectar la clave de Claude en Vercel.':(r&&r.codigo==='sesion')?'Tu sesión venció: vuelve a entrar para usar la IA.':((r&&r.mensaje)||'El agente no respondió.');
+          d={secciones:GR.guionRespaldo(p),plantilla:true,motivo:motivo,fecha:new Date().toISOString()};
+        }
+        try{ localStorage.setItem(RK,JSON.stringify(d)); }catch(_s){}
+        btnR.disabled=false; pintar(d);
+      };
+    }
+  }
   var gi=0;
   window.GAL=function(d){GAL_SET((gi+d+fotos.length)%fotos.length);};
   window.GAL_SET=function(i){gi=i;var im=document.getElementById('mainImg');if(im)im.src=fotos[i];var gx=document.getElementById('gIdx');if(gx)gx.textContent=(i+1);document.querySelectorAll('.thumbs img').forEach(function(t,k){t.classList.toggle('active',k===i);});};
