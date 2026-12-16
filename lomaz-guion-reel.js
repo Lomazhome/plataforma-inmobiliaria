@@ -74,22 +74,23 @@
   function guionRespaldo(p){
     var op = operacion(p), tipo = tipoDe(p), tipoMin = tipo.toLowerCase();
     var barrio = txt(p.barrio) || txt(p.ciudad) || "Bogotá";
-    var pr = precioFmt(p.precio, p.moneda), area = areaDe(p);
+    var pr = precioFmt(p.precio, p.moneda), area = areaDe(p), terreno = num(p.m2_terreno);
     var hab = num(p.habitaciones), banos = num(p.banos), gar = garajesDe(p), estrato = txt(p.estrato);
 
-    var gancho = cap(tipoMin) + " en " + op + " en " + barrio + (area ? ", " + area + " m²" : "") + (pr ? (op === "arriendo" ? ", por " + pr + " al mes" : ", por " + pr) : "") + ".";
+    var gancho = cap(tipoMin) + " en " + op + " en " + barrio + (area ? ", " + area + " m²" : terreno ? ", " + terreno + " m² de terreno" : "") + (pr ? (op === "arriendo" ? ", por " + pr + " al mes" : ", por " + pr) : "") + ".";
 
     var datos = [];
     var d1 = [];
     if(area) d1.push(area + " metros cuadrados construidos");
-    if(num(p.m2_terreno)) d1.push(num(p.m2_terreno) + " de terreno");
+    if(terreno) d1.push(terreno + (area ? " de terreno" : " metros cuadrados de terreno"));
     if(hab) d1.push(plural(hab, "habitación", "habitaciones"));
-    if(d1.length) datos.push({ texto: "Tiene " + unir(d1) + ".", ve: "Plano general de la sala y entrada al espacio principal", pantalla: area ? area + " m²" : plural(hab, "habitación", "habitaciones") });
+    if(d1.length) datos.push({ texto: "Tiene " + unir(d1) + ".", ve: (area ? "Plano general de la sala y entrada al espacio principal" : "Plano general o desde lo alto de todo el terreno"), pantalla: area ? area + " m²" : terreno ? terreno + " m² de terreno" : plural(hab, "habitación", "habitaciones") });
     var d2 = [];
     if(banos) d2.push(plural(banos, "baño", "baños"));
     if(gar) d2.push(plural(gar, "garaje", "garajes"));
-    if(estrato) d2.push("estrato " + estrato);
-    if(d2.length) datos.push({ texto: "Cuenta con " + unir(d2) + ".", ve: "Recorrido por habitaciones y baños; cierre en el garaje si lo hay", pantalla: d2.slice(0, 2).join(" · ") });
+    if(estrato && d2.length) d2.push("estrato " + estrato);
+    if(!d2.length && estrato) datos.push({ texto: "Es estrato " + estrato + ".", ve: "Recorrido por el terreno o el frente sobre la vía", pantalla: "Estrato " + estrato });
+    else if(d2.length) datos.push({ texto: "Cuenta con " + unir(d2) + ".", ve: "Recorrido por habitaciones y baños; cierre en el garaje si lo hay", pantalla: d2.slice(0, 2).join(" · ") });
     var extras = [];
     if(p.tiene_piscina) extras.push("piscina");
     var am = Array.isArray(p.amenidades) ? p.amenidades.map(txt).filter(Boolean) : [];
@@ -106,7 +107,7 @@
     var parrafos = [{ texto: gancho, ve: "Fachada o la vista más bonita del inmueble, plano abierto", pantalla: barrio + (pr ? " · " + pr : "") }]
       .concat(datos)
       .concat([{ texto: quien, ve: "Plano lento por el espacio con más luz", pantalla: "" },
-               { texto: CTA, ve: "Plano final en la puerta o la ventana, con el logo de LoMaz Home", pantalla: "WhatsApp " + WHATSAPP }]);
+               { texto: CTA, ve: (area ? "Plano final en la puerta o la ventana, con el logo de LoMaz Home" : "Plano final desde el frente del inmueble, con el logo de LoMaz Home"), pantalla: "WhatsApp " + WHATSAPP }]);
 
     var guion = parrafos.map(function(x){ return x.texto; }).join("\n\n");
     var planos = parrafos.map(function(x, i){
