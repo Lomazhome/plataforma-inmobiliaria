@@ -21,7 +21,11 @@ const FROM_EMAIL = Deno.env.get("RESEND_FROM") ?? Deno.env.get("FROM_EMAIL") ?? 
 const CORREO_DESTINO = "lomazhome@gmail.com";
 // Ids de perfiles_usuarios de las asesoras que reciben su propio correo. Vacío = apagado.
 // Solo se agrega una asesora con el sí de Salomón.
-const ASESORAS_CON_CORREO: string[] = [];
+const ASESORAS_CON_CORREO: string[] = [
+  "49002dcd-76db-428e-b379-d510b522b984", // Angélica (activado por Salomón el 16 dic 2026)
+  "63207bcd-3386-485c-b86d-00c6ccd77152", // Francy
+  "25860b08-7c70-4db2-b67e-e380c6bf4a18", // Marleny
+];
 // Nombre con que se les dice en LoMaz cuando no es el primero de su nombre completo.
 const NOMBRE_DE_TRATO: Record<string, string> = {
   "49002dcd-76db-428e-b379-d510b522b984": "Angélica",
