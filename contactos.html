@@ -884,6 +884,7 @@ async function eliminarContacto(){
   cerrarFicha();toast('Eliminado');await cargarTodo();
 }
 async function refrescar(id){
+  EMB=null;
   await cargarTodo();
   if(cur){cur=C.find(c=>c.id===id);if(cur){pintarFicha();cargarIntereses(id);const {data}=await sb.from('contacto_actividades').select('*').eq('contacto_id',id).order('created_at',{ascending:false}).limit(200);curActs=data||[];pintarHistorial();}}
 }
@@ -995,7 +996,40 @@ function pintarNumeros(){
   const porC={};C.filter(c=>c.campana||c.utm_campaign).forEach(c=>{const k=c.campana||c.utm_campaign;porC[k]=(porC[k]||0)+1;});
   const camps=Object.entries(porC).sort((a,b)=>b[1]-a[1]);
   h+='<div class="panel"><h3>Por <em>campaña</em></h3>'+(camps.length?camps.map(([m,n])=>barra(m,n,camps[0][1],n)).join(''):'<p class="hint">Cuando pautes con enlaces <code>?utm_campaign=…</code>, aquí verás cuántos contactos trae cada anuncio.</p>')+'</div></div>';
+  h+=panelEmbudoFuente();
   cont.innerHTML=h;
+  if(!EMB&&$('vNumeros')&&$('vNumeros').classList.contains('active'))cargarEmbudo();
+}
+// Embudo por fuente: qué origen trae negocios de verdad (fase 5 de Lomi 2.0).
+let EMB=null;
+async function cargarEmbudo(){
+  EMB={act:[],citas:[],listo:false};
+  try{
+    const ids=C.map(c=>c.id);
+    const [a,z]=await Promise.all([
+      ids.length?sb.from('contacto_actividades').select('contacto_id,datos').in('tipo',['etapa','cierre','perdida']).limit(5000):{data:[]},
+      sb.from('citas').select('contacto_id').not('contacto_id','is',null).limit(5000)
+    ]);
+    EMB={act:(a&&a.data)||[],citas:(z&&z.data)||[],listo:true};
+  }catch(e){EMB.listo=true;}
+  pintarNumeros();
+}
+function panelEmbudoFuente(){
+  if(!window.LomazEmbudo)return '';
+  if(!EMB||!EMB.listo)return '<div class="panel" style="margin-top:1rem"><h3>Embudo <em>por fuente</em></h3><p class="hint">Cargando…</p></div>';
+  const filas=LomazEmbudo.embudoPorFuente(C,EMB.act,EMB.citas,{fuentes:FUENTES,canales:CANALES});
+  const pct=(n,d)=>d?Math.round(n/d*100)+'%':'—';
+  let t='<div class="panel" style="margin-top:1rem"><h3>Embudo <em>por fuente</em></h3><p class="hint" style="margin-bottom:.6rem">De todos los contactos de cada origen, cuántos llegaron a cita, a oferta y a cierre. Así ves qué fuente trae negocios de verdad, no solo mensajes.</p>';
+  if(!filas.length)return t+'<p class="hint">Aún no hay contactos.</p></div>';
+  t+='<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.85rem"><thead><tr style="text-align:left;color:var(--muted)"><th style="padding:.4rem">Fuente</th><th style="padding:.4rem;text-align:right">Contactos</th><th style="padding:.4rem;text-align:right">Cita</th><th style="padding:.4rem;text-align:right">Oferta</th><th style="padding:.4rem;text-align:right">Cierre</th><th style="padding:.4rem;text-align:right">Valor cerrado</th></tr></thead><tbody>';
+  filas.forEach(f=>{t+='<tr style="border-top:1px solid var(--line)"><td style="padding:.45rem .4rem"><b>'+esc(f.fuente)+'</b>'+(f.perdidos?'<div class="hint" style="font-size:.72rem">'+f.perdidos+' perdido'+(f.perdidos!==1?'s':'')+'</div>':'')+'</td>'+
+    '<td style="padding:.45rem .4rem;text-align:right">'+f.contactos+'</td>'+
+    '<td style="padding:.45rem .4rem;text-align:right">'+f.cita+' <span class="hint">'+pct(f.cita,f.contactos)+'</span></td>'+
+    '<td style="padding:.45rem .4rem;text-align:right">'+f.oferta+' <span class="hint">'+pct(f.oferta,f.contactos)+'</span></td>'+
+    '<td style="padding:.45rem .4rem;text-align:right"><b>'+f.cierres+'</b> <span class="hint">'+pct(f.cierres,f.contactos)+'</span></td>'+
+    '<td style="padding:.45rem .4rem;text-align:right">'+(money(f.valor)||'—')+'</td></tr>';});
+  t+='</tbody></table></div><p class="hint" style="margin-top:.6rem">Un contacto perdido cuenta hasta la etapa a la que alcanzó a llegar. El valor sale del precio final que se anota al marcar «Cerrado».</p></div>';
+  return t;
 }
 function kpi(n,l,s){return '<div class="kpi"><div class="n">'+n+'</div><div class="l">'+l+'</div>'+(s?'<div class="s">'+esc(String(s))+'</div>':'')+'</div>';}
 function barra(l,n,tot,v){return '<div class="bar"><span class="l">'+esc(l)+'</span><span class="b"><i style="width:'+Math.max(2,Math.round(n/(tot||1)*100))+'%"></i></span><span class="v">'+esc(String(v))+'</span></div>';}
@@ -1066,6 +1100,7 @@ async function agenteWhats(){if(!agSel||!agSel.telefono){toast('Sin teléfono');
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){cerrarFicha();document.querySelectorAll('.modal-ov.on').forEach(m=>m.classList.remove('on'));}});
 document.querySelectorAll('.modal-ov').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)m.classList.remove('on');}));
 </script>
+<script src="lomaz-embudo.js"></script>
 <script src="lomaz-admin-nav.js" defer></script>
 </body>
 </html>
