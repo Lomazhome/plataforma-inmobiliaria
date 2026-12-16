@@ -29,7 +29,8 @@ test("junta por contacto, ordena por atraso y deja fuera cerrados y futuros", ()
   const r = armarResumen({ hoy, contactos, seguimientos, citas });
   assert.deepEqual(r.pendientes.map((p) => p.contacto_id), ["a", "b", "c"]);
   assert.equal(r.pendientes[0].atraso, 12);
-  assert.equal(r.pendientes[0].motivos.length, 2);
+  assert.equal(r.pendientes[0].motivos.length, 1);
+  assert.equal(r.pendientes[0].motivos[0], "Mensaje de seguimiento del día 3 sin enviar, y 1 más");
   assert.equal(r.pendientes[0].nombre, "Marta");
   assert.equal(r.pendientes[2].atraso, 0);
   assert.equal(r.atrasados, 2);
@@ -65,4 +66,15 @@ test("escapa nombres con HTML", () => {
 test("fechas en Bogotá", () => {
   assert.equal(fechaEn(new Date("2026-12-17T03:00:00Z")), "2026-12-16");
   assert.equal(fechaLarga("2026-12-16"), "miércoles 16 de diciembre");
+});
+
+test("los nuevos de más de 60 días van aparte y no cuentan en el asunto", () => {
+  const r = armarResumen({ hoy, contactos: [
+    { id: "v", nombre: "Viejo Quieto", tipo: "comprador", etapa: "nuevo", created_at: "2026-06-11T13:00:00Z" },
+    { id: "n", nombre: "Nuevo Reciente", tipo: "comprador", etapa: "nuevo", created_at: "2026-12-15T13:00:00Z" }
+  ], seguimientos: [], citas: [] });
+  assert.deepEqual(r.pendientes.map((p) => p.contacto_id), ["n"]);
+  assert.deepEqual(r.quietos.map((p) => p.contacto_id), ["v"]);
+  assert.match(asunto(r), /^Hoy en LoMaz: 1 contacto espera tu mensaje$/);
+  assert.ok(htmlResumen(r).includes("Más de 60 días"));
 });

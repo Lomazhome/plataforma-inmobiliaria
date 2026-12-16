@@ -46,7 +46,7 @@ Deno.serve(async (req) => {
   if (error) { console.error("resumen-seguimientos:", error.message); return json({ error: "No se pudieron leer los datos" }, 500); }
 
   const resumen = armarResumen({ hoy, contactos: contactos.data ?? [], seguimientos: seguimientos.data ?? [], citas: citas.data ?? [] });
-  const conteo = { hoy, pendientes: resumen.pendientes.length, atrasados: resumen.atrasados, citas_hoy: resumen.citasHoy.length, citas_manana: resumen.citasManana.length };
+  const conteo = { hoy, pendientes: resumen.pendientes.length, atrasados: resumen.atrasados, citas_hoy: resumen.citasHoy.length, citas_manana: resumen.citasManana.length, quietos: resumen.quietos.length };
   if (simular) return json({ ok: true, simulado: true, ...conteo });
   if (!resumen.total) return json({ ok: true, enviado: false, motivo: "nada pendiente", ...conteo });
   if (!RESEND_API_KEY) return json({ error: "Falta RESEND_API_KEY" }, 500);

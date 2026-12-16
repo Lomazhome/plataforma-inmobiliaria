@@ -10,6 +10,7 @@
 
 export const ZONA = "America/Bogota";
 const DIA = 86400000;
+export const DIAS_QUIETO = 60;
 
 export function fechaEn(d, zona = ZONA) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: zona, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
@@ -50,10 +51,19 @@ export function armarResumen(datos) {
     if (a > it.atraso) it.atraso = a;
   }
 
+  // Varios mensajes atrasados del mismo contacto van en una sola línea: el más antiguo y cuántos más.
+  const segsPorContacto = new Map();
   (datos.seguimientos || []).forEach(function (s) {
     const c = activos.get(s.contacto_id);
     if (!c || s.hecho || s.omitido || !s.fecha || String(s.fecha).slice(0, 10) > hoy) return;
-    sumar(c, "Mensaje de seguimiento del día " + s.dia, s.fecha);
+    const l = segsPorContacto.get(c.id) || [];
+    l.push(s);
+    segsPorContacto.set(c.id, l);
+  });
+  segsPorContacto.forEach(function (lista, id) {
+    lista.sort(function (a, b) { return String(a.fecha).localeCompare(String(b.fecha)); });
+    const resto = lista.length - 1;
+    sumar(activos.get(id), "Mensaje de seguimiento del día " + lista[0].dia + (resto > 0 ? " sin enviar, y " + resto + " más" : ""), lista[0].fecha);
   });
   activos.forEach(function (c) {
     if (c.proxima_fecha && String(c.proxima_fecha).slice(0, 10) <= hoy) sumar(c, c.proxima_accion ? String(c.proxima_accion).slice(0, 120) : "Hacer seguimiento", c.proxima_fecha);
@@ -62,6 +72,17 @@ export function armarResumen(datos) {
     if (c.etapa === "nuevo" && !porContacto.has(c.id)) sumar(c, "Escribirle por primera vez", c.created_at ? fechaEn(new Date(c.created_at)) : hoy);
   });
 
+  // Los «nuevo» que llevan más de 60 días sin que nadie les escriba no son tarea del día:
+  // van aparte, para decidir si se cierran o se reciclan (regla de 60 días del plan).
+  const quietos = [];
+  porContacto.forEach(function (it, id) {
+    const c = activos.get(id);
+    if (c.etapa === "nuevo" && it.motivos.length === 1 && it.motivos[0] === "Escribirle por primera vez" && it.atraso > DIAS_QUIETO) {
+      quietos.push(it);
+      porContacto.delete(id);
+    }
+  });
+  quietos.sort(function (a, b) { return a.nombre.localeCompare(b.nombre, "es"); });
   const pendientes = Array.from(porContacto.values()).sort(function (a, b) { return b.atraso - a.atraso || a.nombre.localeCompare(b.nombre, "es"); });
 
   const citasHoy = [], citasManana = [];
@@ -77,7 +98,7 @@ export function armarResumen(datos) {
   });
 
   return { hoy: hoy, pendientes: pendientes, atrasados: pendientes.filter(function (p) { return p.atraso > 0; }).length, citasHoy: citasHoy, citasManana: citasManana,
-           total: pendientes.length + citasHoy.length + citasManana.length };
+           quietos: quietos, total: pendientes.length + citasHoy.length + citasManana.length + quietos.length };
 }
 
 function esc(t) {
@@ -131,6 +152,9 @@ export function htmlResumen(r, opciones) {
     '<p style="margin:0 0 10px;">' + intro + "</p>" +
     (r.pendientes.length ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0">' + r.pendientes.map(fila).join("") + "</table>" : "") +
     citas(r.citasHoy, "Citas de hoy") + citas(r.citasManana, "Citas de mañana (para confirmar hoy)") +
+    ((r.quietos || []).length ? '<p style="margin:22px 0 6px;font-weight:bold;font-size:15px;">Más de 60 días sin que nadie les escriba</p>' +
+      '<p style="margin:0 0 4px;font-size:15px;">' + r.quietos.map(function (q) { return '<a href="' + base + "/contactos.html?id=" + encodeURIComponent(q.contacto_id) + '" style="color:#12233F;">' + esc(q.nombre) + "</a>"; }).join(", ") +
+      '. Decide en su ficha si les escribes o los marcas como perdidos.</p>' : "") +
     '<p style="margin:24px 0 8px;"><a href="' + base + '/contactos.html" style="display:inline-block;background:#0D1B2E;color:#FFFFFF;text-decoration:none;font-weight:bold;padding:13px 24px;border-radius:10px;">Abrir la lista de hoy</a></p>' +
     '</td></tr><tr><td style="padding:16px 28px 26px;font-size:12px;line-height:1.6;color:#5A6A86;">Este resumen sale de Contactos. Cuando envías u omites un mensaje desde ahí, ya no vuelve a aparecer.</td></tr>' +
     "</table></td></tr></table></body></html>";
