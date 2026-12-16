@@ -9,6 +9,7 @@
 // Las conversaciones ya se guardan sin nombre, correo ni teléfono (api/aria-chat.js).
 // Cuerpo opcional: { "simular": true } devuelve el análisis sin enviar nada.
 //                  { "dias": 7 } cambia cuántos días mira (máximo 31).
+//                  { "prueba": true } incluye lo de hoy y marca el asunto como [Prueba].
 // Secretos: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, RESEND_API_KEY, RESEND_FROM (ya existen).
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -30,10 +31,11 @@ Deno.serve(async (req) => {
   const auth = req.headers.get("authorization") ?? "";
   const clave = req.headers.get("apikey") ?? auth.replace(/^Bearer\s+/i, "");
   if (!clave) return json({ error: "Sin permiso" }, 403);
-  let simular = false, dias = 7;
+  let simular = false, prueba = false, dias = 7;
   try {
     const c = await req.json();
     simular = c?.simular === true;
+    prueba = c?.prueba === true;
     if (Number.isInteger(c?.dias) && c.dias >= 1 && c.dias <= 31) dias = c.dias;
   } catch (_e) { /* cuerpo vacío */ }
 
@@ -43,8 +45,9 @@ Deno.serve(async (req) => {
 
   // Desde la medianoche de Bogotá de hace `dias` días hasta la medianoche de hoy.
   const hoy = fechaEn(new Date());
-  const finIso = new Date(Date.parse(hoy + "T05:00:00Z")).toISOString();
-  const inicioIso = new Date(Date.parse(hoy + "T05:00:00Z") - dias * DIA).toISOString();
+  const corte = Date.parse(hoy + "T05:00:00Z") + (prueba ? DIA : 0);
+  const finIso = new Date(corte).toISOString();
+  const inicioIso = new Date(corte - dias * DIA).toISOString();
   const desde = fechaEn(new Date(Date.parse(inicioIso) + 3600000));
   const hasta = fechaEn(new Date(Date.parse(finIso) - 3600000));
 
@@ -64,7 +67,7 @@ Deno.serve(async (req) => {
   const envio = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: FROM_EMAIL, to: [CORREO_DESTINO], subject: asunto(a), html: htmlSemana(a) }),
+    body: JSON.stringify({ from: FROM_EMAIL, to: [CORREO_DESTINO], subject: (prueba ? "[Prueba] " : "") + asunto(a), html: htmlSemana(a) }),
   });
   if (!envio.ok) { console.error("Resend error:", await envio.text()); return json({ error: "No se pudo enviar el correo" }, 502); }
   return json({ ok: true, enviado: true, ...conteo });
