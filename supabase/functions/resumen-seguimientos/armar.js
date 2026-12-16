@@ -101,6 +101,17 @@ export function armarResumen(datos) {
            quietos: quietos, total: pendientes.length + citasHoy.length + citasManana.length + quietos.length };
 }
 
+// Los datos de una sola asesora: sus contactos y sus citas (los seguimientos se filtran solos
+// porque armarResumen solo cuenta los de contactos que están en la lista).
+export function datosDeAsesora(datos, asesorId) {
+  return {
+    hoy: datos.hoy,
+    contactos: (datos.contactos || []).filter(function (c) { return c && c.asesor_id === asesorId; }),
+    seguimientos: datos.seguimientos || [],
+    citas: (datos.citas || []).filter(function (z) { return z && z.asesor_id === asesorId; })
+  };
+}
+
 function esc(t) {
   return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }

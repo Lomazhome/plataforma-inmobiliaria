@@ -1,7 +1,7 @@
 // Resumen de la mañana: a quién hay que escribirle hoy en Contactos. Sin tocar Supabase.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { armarResumen, htmlResumen, asunto, fechaEn, fechaLarga } from "../supabase/functions/resumen-seguimientos/armar.js";
+import { datosDeAsesora, armarResumen, htmlResumen, asunto, fechaEn, fechaLarga } from "../supabase/functions/resumen-seguimientos/armar.js";
 
 const hoy = "2026-12-16";
 const contactos = [
@@ -77,4 +77,20 @@ test("los nuevos de más de 60 días van aparte y no cuentan en el asunto", () =
   assert.deepEqual(r.quietos.map((p) => p.contacto_id), ["v"]);
   assert.match(asunto(r), /^Hoy en LoMaz: 1 contacto espera tu mensaje$/);
   assert.ok(htmlResumen(r).includes("Más de 60 días"));
+});
+
+test("el correo de una asesora solo lleva sus contactos y sus citas", () => {
+  const datos = { hoy, contactos: [
+    { id: "a", nombre: "Ana Pérez", tipo: "comprador", etapa: "contactado", asesor_id: "f", proxima_fecha: hoy },
+    { id: "b", nombre: "Beto Ruiz", tipo: "comprador", etapa: "contactado", asesor_id: "m", proxima_fecha: hoy },
+    { id: "c", nombre: "Caro Gil", tipo: "comprador", etapa: "contactado", asesor_id: null, proxima_fecha: hoy }
+  ], seguimientos: [{ contacto_id: "b", dia: 3, fecha: hoy, hecho: false, omitido: false }],
+  citas: [{ titulo: "Visita", fecha_hora: "2026-12-16T20:00:00Z", asesor_id: "f" }, { titulo: "Otra", fecha_hora: "2026-12-16T21:00:00Z", asesor_id: "m" }] };
+  const r = armarResumen(datosDeAsesora(datos, "f"));
+  assert.deepEqual(r.pendientes.map((p) => p.contacto_id), ["a"]);
+  assert.deepEqual(r.citasHoy.map((z) => z.titulo), ["Visita"]);
+  const html = htmlResumen(r, { saludo: "Francy" });
+  assert.ok(html.includes("Buenos días, Francy."));
+  assert.ok(!html.includes("Lo lleva"));
+  assert.ok(!html.includes("Beto"));
 });
