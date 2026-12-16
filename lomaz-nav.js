@@ -379,7 +379,7 @@ function bFAB() {
 }
 
 function bChat() {
-  return '<div id="lm-chat-widget"><div class="lm-chat-header"><div class="lm-chat-avatar">A</div><div class="lm-chat-info"><p class="lm-chat-name">ARIA</p><div class="lm-chat-status"><span class="lm-chat-status-dot"></span><span>Asesora IA · En línea</span></div></div><div class="lm-chat-actions"><button class="lm-chat-action-btn" id="lm-chat-exp">⤢</button><button class="lm-chat-close-btn" id="lm-chat-cls">✕</button></div></div><div class="lm-chat-messages" id="lm-msgs"><div class="lm-chat-welcome" id="lm-cwel"><div class="lm-chat-welcome-logo">A</div><h3>Hola, soy ARIA</h3><p>Tu asesora inmobiliaria IA.<br>¿En qué puedo ayudarte?</p><div class="lm-chat-suggestions"><button class="lm-suggestion-chip" data-msg="¿Qué inmuebles tienen disponibles?">Inmuebles disponibles</button><button class="lm-suggestion-chip" data-msg="¿Cómo funciona el proceso de compra?">Proceso de compra</button><button class="lm-suggestion-chip" data-msg="¿Qué gastos notariales debo considerar?">Gastos notariales</button></div></div></div><div class="lm-chat-input-area"><div class="lm-chat-input-row"><textarea class="lm-chat-textarea" id="lm-cinp" placeholder="Escribe tu consulta..." rows="1"></textarea><button class="lm-chat-send-btn" id="lm-csnd" disabled><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M22 2L11 13"/><path d="M22 2L15 22 11 13 2 9l20-7z"/></svg></button></div><div class="lm-chat-footer-note">ARIA · LoMaz Home IA</div></div></div>';
+  return '<div id="lm-chat-widget"><div class="lm-chat-header"><div class="lm-chat-avatar">A</div><div class="lm-chat-info"><p class="lm-chat-name">ARIA</p><div class="lm-chat-status"><span class="lm-chat-status-dot"></span><span>Asesora IA · En línea</span></div></div><div class="lm-chat-actions"><button class="lm-chat-action-btn" id="lm-chat-exp">⤢</button><button class="lm-chat-close-btn" id="lm-chat-cls">✕</button></div></div><div class="lm-chat-messages" id="lm-msgs"><div class="lm-chat-welcome" id="lm-cwel"><div class="lm-chat-welcome-logo">A</div><h3>Hola, soy ARIA</h3><p>Tu asesora inmobiliaria IA.<br>¿En qué puedo ayudarte?</p><div class="lm-chat-suggestions"><button class="lm-suggestion-chip" data-msg="¿Qué inmuebles tienen disponibles?">Inmuebles disponibles</button><button class="lm-suggestion-chip" data-msg="¿Cómo funciona el proceso de compra?">Proceso de compra</button><button class="lm-suggestion-chip" data-msg="¿Qué gastos notariales debo considerar?">Gastos notariales</button></div></div></div><div class="lm-chat-input-area"><div class="lm-chat-input-row"><textarea class="lm-chat-textarea" id="lm-cinp" placeholder="Escribe tu consulta..." rows="1"></textarea><button class="lm-chat-send-btn" id="lm-csnd" disabled><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M22 2L11 13"/><path d="M22 2L15 22 11 13 2 9l20-7z"/></svg></button></div><div class="lm-chat-footer-note">ARIA · LoMaz Home IA · Guardamos el chat sin tus datos de contacto para mejorar la atención</div></div></div>';
 }
 
 function bMob() {
@@ -427,12 +427,50 @@ function isValidName(s){const n=cleanName(s);return n.length>=2&&/[A-Za-zÁÉÍ�
 function isValidEmail(s){const m=s.match(RX.email);return m?m[0].toLowerCase():null;}
 function isValidWhatsapp(s){const m=s.match(RX.wa);if(!m)return null;let n=m[0].replace(/\D/g,'');if(n.startsWith('57'))n=n.slice(2);return n.length===10?n:null;}
 function hasDetailInfo(){return !!(LEAD.area_m2||LEAD.habitaciones||LEAD.precio_esperado||LEAD.presupuesto_aprox);}
+// Cada visita tiene su propio identificador de chat. El servidor (api/aria-chat.js) guarda la
+// conversación sin datos de contacto, y si la persona autoriza, la pasa a Contactos.
+const ARIA_SESION=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():(Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12));
+let ARIA_TIMER=null;
+function ariaOrigen(){
+  let o={};try{o=JSON.parse(sessionStorage.getItem('lh_origen_visita')||'{}');}catch(e){}
+  const q=new URLSearchParams(location.search);
+  ['utm_source','utm_medium','utm_campaign','utm_content'].forEach(k=>{if(!o[k]&&q.get(k))o[k]=q.get(k);});
+  const s=(o.utm_source||'').toLowerCase(),r=(o.referidor||document.referrer||'').toLowerCase();
+  const fuente=(o.fbclid||/facebook|fb|instagram|ig/.test(s)||/facebook|instagram/.test(r))?((/instagram|ig/.test(s)||/instagram/.test(r))?'instagram':'facebook'):(o.gclid||/google/.test(s)||/google\./.test(r))?'google':(/tiktok/.test(s)||/tiktok/.test(r))?'tiktok':(s||'web');
+  return {fuente:fuente,campana:o.utm_campaign||null,anuncio:o.utm_content||null,utm_source:o.utm_source||null,utm_medium:o.utm_medium||null,utm_campaign:o.utm_campaign||null,utm_content:o.utm_content||null,pagina:location.pathname+location.search};
+}
+function ariaMensajes(){return HIST.map(h=>({de:h.who==='user'?'cliente':'aria',texto:h.text,ts:h.ts}));}
+async function ariaEnviar(extra){
+  const r=await fetch('/api/aria-chat',{method:'POST',headers:{'Content-Type':'application/json'},keepalive:!extra,body:JSON.stringify(Object.assign({sesion:ARIA_SESION,mensajes:ariaMensajes(),origen:ariaOrigen(),ocultar:LEAD.nombre||null},extra||{}))});
+  let j=null;try{j=await r.json();}catch(e){}
+  return !!(r.ok&&j&&j.ok);
+}
+// Guarda el chat poco después de cada respuesta (sin datos de contacto).
+function guardarChatAria(){
+  clearTimeout(ARIA_TIMER);
+  ARIA_TIMER=setTimeout(()=>{ariaEnviar().catch(()=>{});},1200);
+}
+// Pasa a la persona a Contactos. Si el servidor no responde, la guarda directo para no perderla.
 async function saveLead(){
+  clearTimeout(ARIA_TIMER);
+  LEAD.propietario=LEAD.intencion==='arriendo'&&/\b(tengo|mi|nuestro|nuestra)\s+(un|una)?\s*(apartamento|apto|casa|local|oficina|inmueble|propiedad|bodega|lote)|soy propietari|para arrendar mi|poner en arriendo/.test(norm(LEAD.mensaje_libre));
+  try{if(await ariaEnviar({lead:LEAD}))return;}catch(e){}
   try{
-    if(!window.supabase||!window.SUPABASE_URL||!window.SUPABASE_ANON_KEY)return;
-    const c=window.supabase.createClient(window.SUPABASE_URL,window.SUPABASE_ANON_KEY);
-    const payload={...LEAD,url_origen:location.href,user_agent:navigator.userAgent.slice(0,300),conversacion:HIST.slice(-20)};
-    await c.from('leads_aria').insert(payload);
+    if(!window.supabase||!window.supabase.createClient)return;
+    const c=window.supabase.createClient('https://lniouebpuuuqctrgxoiw.supabase.co',window.SUPABASE_ANON_KEY||atob("ZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5LmV5SnBjM01pT2lKemRYQmhZbUZ6WlNJc0luSmxaaUk2SW14dWFXOTFaV0p3ZFhWMWNXTjBjbWQ0YjJsM0lpd2ljbTlzWlNJNkltRnViMjRpTENKcFlYUWlPakUzTnpnd09ETTVOamdzSW1WNGNDSTZNakE1TXpZMU9UazJPSDAuOHctVGNEOEpLa0hRcG55YmFqLUFOei00azRoem5Gb0l3RnJfWmF0cVB0QQ=="));
+    const o=ariaOrigen(),comprador=LEAD.intencion!=='venta'&&!LEAD.propietario;
+    const chat=HIST.map(h=>(h.who==='user'?'Cliente: ':'ARIA: ')+h.text).join(' | ');
+    await c.from('contactos').insert([{
+      nombre:LEAD.nombre||'Sin nombre',telefono:LEAD.whatsapp,email:LEAD.email,
+      tipo:comprador?(LEAD.intencion==='compra'?'comprador':'inquilino'):'propietario',
+      negocio:LEAD.intencion==='arriendo'?'arriendo':'venta',
+      mensaje:('Chat ARIA: '+chat).slice(0,1500),
+      zona:comprador?null:LEAD.zona,zonas_interes:comprador?LEAD.zona:null,
+      canal:'chat_aria',fuente:o.fuente,campana:o.campana,anuncio:o.anuncio,
+      utm_source:o.utm_source,utm_medium:o.utm_medium,utm_campaign:o.utm_campaign,utm_content:o.utm_content,
+      pagina_origen:o.pagina,etapa:'nuevo',
+      consent_at:new Date().toISOString(),consent_version:'chat-aria-v1 · política v5-2026-12-12',consent_canal:'chat_aria',consent_pagina:o.pagina
+    }]);
   }catch(e){console.warn('saveLead',e);}
 }
 function nextQuestion(){
@@ -443,9 +481,11 @@ function nextQuestion(){
   if(LEAD.intencion==='venta'&&!hasDetailInfo()){LEAD_STEP='detalle_venta';return 'Cuéntame en una frase: área aproximada (m²), número de habitaciones y precio que esperas por la propiedad.';}
   if(LEAD.intencion==='compra'&&!hasDetailInfo()){LEAD_STEP='detalle_compra';return '¿Qué tipo de inmueble buscas, en qué zona y cuál es tu presupuesto aproximado?';}
   if(LEAD.intencion==='arriendo'&&!hasDetailInfo()){LEAD_STEP='detalle_arriendo';return '¿Qué tipo de inmueble quieres arrendar, en qué zona y cuál es tu presupuesto mensual?';}
-  if(!LEAD.consentimiento){LEAD_STEP='consent';return 'Para conectarte con un asesor necesito tu autorización para tratar tus datos según la Ley 1581 de 2012. ¿Aceptas? (sí/no)';}
+  if(!LEAD.consentimiento){LEAD_STEP='consent';return TEXTO_AUTORIZACION;}
   LEAD_STEP='done';return finalizeLead();
 }
+// Texto exacto que la persona acepta en el chat. Si se cambia, sube CONSENT_VERSION en api/aria-chat.js.
+const TEXTO_AUTORIZACION='Para que un asesor te contacte necesito tu autorización: ¿autorizas a LoMaz Home a guardar y usar tu nombre, correo, WhatsApp y esta conversación para atender tu solicitud y contactarte por teléfono, correo o WhatsApp, incluido su almacenamiento en servidores de proveedores fuera de Colombia, según la Ley 1581 de 2012 y nuestra <a href="politica-de-datos.html" target="_blank" rel="noopener" style="color:var(--lm-gold-dark);text-decoration:underline">Política de Tratamiento de Datos</a>? Puedes revocarla cuando quieras escribiendo a lomazhome@gmail.com. Responde sí o no.';
 function finalizeLead(){
   if(LEAD.consentimiento){
     saveLead();
@@ -607,7 +647,10 @@ async function send(t) {
   addMsg(t,'user');
   await new Promise(r=>setTimeout(r,300)); showTyp();
   await new Promise(r=>setTimeout(r,800+Math.random()*600)); hideTyp();
-  await stream(await resp(t));
+  const rta=await resp(t);
+  HIST.push({who:'aria',text:String(rta).replace(/<[^>]+>/g,''),ts:Date.now()});
+  await stream(rta);
+  guardarChatAria();
   typing=false; if(sb) sb.disabled=false; if(inp) inp.focus();
 }
 

@@ -378,7 +378,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg-primary);color:var(--t
         </div>
       </div>
       <input type="file" id="file-input" style="display:none" accept="image/*,.pdf,.doc,.docx" onchange="handleFileSelect(event)"/>
-      <p style="text-align:center;font-size:11px;color:var(--text-muted);margin-top:10px;">ARIA puede cometer errores. Verifica información importante. · <a href="index.html" style="color:var(--accent-light);text-decoration:none;">LoMaz Home</a></p>
+      <p style="text-align:center;font-size:11px;color:var(--text-muted);margin-top:10px;">ARIA puede cometer errores. Verifica información importante. Guardamos el chat sin tus datos de contacto para mejorar la atención. · <a href="index.html" style="color:var(--accent-light);text-decoration:none;">LoMaz Home</a></p>
     </div>
   </main>
 </div>
@@ -609,6 +609,18 @@ async function sendMessage() {
   isTyping = false;
   sendBtnEl().disabled = !input.value.trim();
   input.focus();
+  guardarEnServidor();
+}
+
+// Guarda la conversación en el servidor (api/aria-chat.js), sin correos ni teléfonos,
+// para que el equipo vea qué pregunta la gente.
+function guardarEnServidor() {
+  try {
+    const lista = messages.filter(m => m.content).map(m => ({ de: m.role === 'user' ? 'cliente' : 'aria', texto: String(m.content).replace(/<[^>]+>/g, '') }));
+    if(!lista.length || !sessionId) return;
+    fetch('/api/aria-chat', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sesion: String(sessionId).replace(/[^A-Za-z0-9-]/g, ''), mensajes: lista, origen: { pagina: location.pathname + location.search } }) }).catch(() => {});
+  } catch(e) {}
 }
 
 // ==================== AI RESPONSE ENGINE ====================

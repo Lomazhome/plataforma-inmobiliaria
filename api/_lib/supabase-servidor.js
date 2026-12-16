@@ -158,6 +158,14 @@ function crearRepositorio(clave, base){
       await sb.insertar("contacto_actividades", [{ contacto_id: id, tipo: "sistema", texto: String(texto).slice(0, 1000), datos: datos || null }]);
     },
 
+    // Chat ARIA de la web: una fila por visita (session_id), que se va completando con cada mensaje.
+    async guardarChatWeb(sesion, mensajes, pagina){
+      const f = await sb.leer("chat_conversaciones?session_id=eq." + e(sesion) + "&select=id&order=creado_en.asc&limit=1");
+      if(f && f[0]){ await sb.actualizar("chat_conversaciones", "id=eq." + e(f[0].id), { messages: mensajes }); return f[0].id; }
+      const g = await sb.insertar("chat_conversaciones", [{ session_id: sesion, messages: mensajes, origen: pagina || "web" }]);
+      return g && g[0] && g[0].id;
+    },
+
     // Suma un inmueble a la lista de intereses del contacto (si ya estaba, no hace nada ni le cambia el estado).
     async registrarInteres(contactoId, propiedadId, origen){
       const n = Number(propiedadId);

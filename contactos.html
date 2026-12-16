@@ -396,7 +396,7 @@ const ETAPAS=[
 const ETAPA_IDX=Object.fromEntries(ETAPAS.map((e,i)=>[e.k,i]));
 const FUENTES={web:'Página web',whatsapp:'WhatsApp',llamada:'Llamada',referido:'Referido',instagram:'Instagram',facebook:'Facebook',tiktok:'TikTok',portal:'Portal',google:'Google',valla:'Valla / aviso',manual:'Manual',homepage:'Página web',otro:'Otro'};
 const CONSENT_VERSION='v3-2026-11-07', POLITICA_URL='https://www.lomazhome.com/politica-de-datos.html';
-const CANALES={formulario_portada:'formulario de la portada',formulario_contacto:'página de contacto',ficha_propiedad:'ficha de un inmueble',diagnostico:'Diagnóstico LO MÁS',formulario_web:'formulario web',manual:'registro manual',chat_lomi:'chat con Lomi'};
+const CANALES={formulario_portada:'formulario de la portada',formulario_contacto:'página de contacto',ficha_propiedad:'ficha de un inmueble',diagnostico:'Diagnóstico LO MÁS',formulario_web:'formulario web',manual:'registro manual',chat_lomi:'chat con Lomi',chat_aria:'chat ARIA de la web'};
 
 /* ---------- Estado ---------- */
 let uid=null, yo={nombre:'',admin:false}, C=[], S=[], Z=[], P=[], USERS={}, cur=null, curActs=[], filtroTipo='', filtroEtapa='activos', agSel=null;
@@ -690,17 +690,35 @@ async function cargarChat(id){
   }
   pintarChat();
 }
+// Conversaciones del chat ARIA de la web: quedan en el historial del contacto (api/aria-chat.js).
+function chatsAria(){
+  return (curActs||[]).filter(a=>a.datos&&a.datos.canal==='chat_aria'&&Array.isArray(a.datos.mensajes)).reverse();
+}
+function burbujas(lista){
+  return '<div class="chatlomi">'+lista.map(m=>'<div class="b'+(m.s?' s':'')+'">'+esc(m.t||'—')+'<span class="dt">'+esc(m.q)+(m.f?' · '+fechaHora(m.f):'')+'</span></div>').join('')+'</div>';
+}
 function pintarChat(){
-  const sec=$('fChatSec');if(!sec||!cur||curChat.id!==cur.id)return;
-  if(!curChat.convs.length){sec.style.display='none';return;}
-  const humano=curChat.convs.some(c=>c.atendido_por==='humano');
+  const sec=$('fChatSec');if(!sec||!cur)return;
+  const lomi=curChat.id===cur.id?curChat:{convs:[],msgs:[]};
+  const aria=chatsAria();
+  if(!lomi.convs.length&&!aria.length){sec.style.display='none';sec.innerHTML='';return;}
   sec.style.display='';
-  sec.innerHTML='<h4>Conversación con Lomi <span>'+(humano?'pasada al equipo':'la atiende Lomi')+' · '+curChat.msgs.length+' mensajes</span></h4>'+
-    (curChat.msgs.length?'<div class="chatlomi" id="fChat">'+curChat.msgs.map(m=>{
-      const t=String(m.contenido||'').replace(/^\[botón:[^\]]*\]\s*/,'');
-      return '<div class="b'+(m.direccion==='salida'?' s':'')+'">'+(m.tipo==='imagen'&&!t?'Foto enviada':esc(t)||'—')+'<span class="dt">'+(m.direccion==='salida'?'Lomi':'Cliente')+' · '+fechaHora(m.created_at)+'</span></div>';
-    }).join('')+'</div>':'<p class="hint">Aún no hay mensajes.</p>');
-  const caja=$('fChat');if(caja)caja.scrollTop=caja.scrollHeight;
+  let h='';
+  if(lomi.convs.length){
+    const humano=lomi.convs.some(c=>c.atendido_por==='humano');
+    h+='<h4>Conversación con Lomi <span>'+(humano?'pasada al equipo':'la atiende Lomi')+' · '+lomi.msgs.length+' mensajes</span></h4>'+
+      (lomi.msgs.length?burbujas(lomi.msgs.map(m=>{
+        const t=String(m.contenido||'').replace(/^\[botón:[^\]]*\]\s*/,'');
+        return {t:m.tipo==='imagen'&&!t?'Foto enviada':t,s:m.direccion==='salida',q:m.direccion==='salida'?'Lomi':'Cliente',f:m.created_at};
+      })):'<p class="hint">Aún no hay mensajes.</p>');
+  }
+  aria.forEach(a=>{
+    const ms=a.datos.mensajes;
+    h+='<h4'+(h?' style="margin-top:1rem"':'')+'>Chat con ARIA en la web <span>'+fechaHora(a.created_at)+' · '+ms.length+' mensajes</span></h4>'+
+      burbujas(ms.map(m=>({t:m.texto,s:m.de==='aria',q:m.de==='aria'?'ARIA':'Cliente',f:m.ts})));
+  });
+  sec.innerHTML=h;
+  sec.querySelectorAll('.chatlomi').forEach(c=>{c.scrollTop=c.scrollHeight;});
 }
 function cerrarFicha(){$('fOv').classList.remove('on');$('ficha').classList.remove('on');document.body.style.overflow='';document.body.classList.remove('ficha-abierta');cur=null;}
 function pintarFicha(){
@@ -789,6 +807,7 @@ const ICONOS={nota:'<i class=lzi data-i=nota></i>',etapa:'&rarr;',whatsapp:'<i c
 function pintarHistorial(){
   const ul=$('fHist');if(!ul)return;
   if(!curActs.length){ul.innerHTML='<li><span class="hint">Sin movimientos todavía.</span></li>';return;}
+  pintarChat();
   ul.innerHTML=curActs.map(a=>'<li><span class="ic">'+(ICONOS[a.tipo]||'•')+'</span><div class="tx">'+esc(a.texto||'')+'<div class="dt">'+fechaHora(a.created_at)+(a.usuario_id?' · '+esc(primerNombre(nombreUsuario(a.usuario_id))):'')+'</div></div></li>').join('');
 }
 async function agregarNota(txt,tipo){
