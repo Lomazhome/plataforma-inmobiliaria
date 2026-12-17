@@ -11,6 +11,8 @@
 <script src="lomaz-contacto.js"></script>
 <script src="lomaz-interes.js"></script>
 <script src="lomaz-guion-reel.js"></script>
+<script src="lomaz-acm-motor.js"></script>
+<script src="lomaz-precio-ficha.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
@@ -240,6 +242,70 @@ nav.top .links{letter-spacing:0;font-size:.9375rem;font-weight:500}
         }
         try{ localStorage.setItem(RK,JSON.stringify(d)); }catch(_s){}
         btnR.disabled=false; pintar(d);
+      };
+    }
+  }
+  /* ¿Está bien de precio? Compara el precio publicado con avisos parecidos (mismo motor del ACM rápido). Solo el equipo. */
+  if(!__visitante && window.LomazPrecioFicha && window.LomazACM){
+    var PF=window.LomazPrecioFicha, PK='lh_precio_'+ID, contP=document.querySelector('.layout .content');
+    if(contP){
+      var secP=document.createElement('div'); secP.className='sec'; secP.id='lhPrecio';
+      secP.innerHTML='<h2>¿Está bien de precio?</h2><div class="rule"></div><p class="desc" style="margin-bottom:14px">Compara el precio de este inmueble con los avisos parecidos de la zona en Finca Raíz, Metrocuadrado y el inventario de LoMaz Home. Solo lo ve el equipo.</p><div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="btn btn-gold" id="lhPrecioBtn" style="width:auto;padding:12px 20px">Revisar el precio</button><button type="button" class="btn btn-ghost" id="lhPrecioACM" style="width:auto;padding:12px 20px;display:none">Abrir en el ACM rápido</button></div><div id="lhPrecioOut" style="margin-top:16px"></div>';
+      contP.appendChild(secP);
+      var btnP=document.getElementById('lhPrecioBtn'), outP=document.getElementById('lhPrecioOut'), btnA=document.getElementById('lhPrecioACM'), ultimoP=null;
+      var COLOR={alto:'#e8a07a',bajo:'#8fc7e8',linea:'#9fd6a5',sin_muestra:'#cdd6e4'};
+      function pintarP(d){
+        ultimoP=d; var v=d.v, su=d.su, venta=su.operacion!=='arriendo', h='';
+        h+='<div style="border:1px solid var(--line);border-left:4px solid '+COLOR[v.estado]+';border-radius:12px;padding:14px 16px;margin-bottom:14px"><div style="font-weight:700;font-size:17px;color:'+COLOR[v.estado]+';margin-bottom:6px">'+esc(v.titulo)+'</div><div style="font-size:14.5px;line-height:1.55">'+esc(v.texto)+'</div>'+(d.otrosEstratos?'<p style="font-size:12.5px;color:#9fb0c8;margin:8px 0 0">Para tener muestra se incluyeron avisos de otros estratos.</p>':'')+'</div>';
+        if(v.estado!=='sin_muestra'){
+          var celdas=[[venta?'Piso de negociación':'Canon mínimo',v.vmin],[venta?'Valor comercial estimado':'Canon de mercado estimado',v.vcom],[venta?'Precio de salida':'Canon de salida',v.vmax],[venta?'Precio publicado':'Canon publicado',v.precio]];
+          h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px">';
+          celdas.forEach(function(c,i){ h+='<div style="background:#0f1c30;border:1px solid var(--line);border-radius:10px;padding:10px 12px"><div style="font-size:12px;color:#9fb0c8">'+esc(c[0])+'</div><div style="font-size:16px;font-weight:600'+(i===3?';color:var(--gold)':'')+'">'+esc(PF.cop(c[1]))+'</div></div>'; });
+          h+='</div><p style="font-size:13px;color:#cdd6e4;margin:0 0 12px">Por metro cuadrado: este inmueble '+esc(PF.cop(v.m2Propio))+' y el mercado '+esc(PF.cop(v.m2Mercado))+' ('+v.utiles+' avisos útiles).</p>';
+        }
+        var utiles=(d.comps||[]).filter(function(c){return c.estado==='util';}).slice(0,8);
+        if(utiles.length){
+          h+='<div style="margin:6px 0 8px;color:var(--gold);font-weight:600;letter-spacing:.04em;font-size:13px;text-transform:uppercase">Avisos para revisar</div>';
+          utiles.forEach(function(c){ h+='<div style="background:#0f1c30;border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin-bottom:8px;font-size:13.5px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>'+esc(c.fuenteN)+' · '+esc(c.barrio||'')+' · '+Math.round(c.area)+' m² · '+esc(PF.cop(c.precio))+'</span>'+(c.url?'<a href="'+esc(c.url)+'" target="_blank" rel="noopener" style="color:var(--gold)">Abre el aviso</a>':'')+'</div>'; });
+        }
+        (d.avisos||[]).forEach(function(a){ h+='<p style="font-size:12.5px;color:#9fb0c8;margin:4px 0">'+esc(a)+'</p>'; });
+        if(d.fecha) h+='<p style="font-size:12px;color:#7d8ca3;margin-top:8px">Revisado el '+esc(new Date(d.fecha).toLocaleString('es-CO',{dateStyle:'medium',timeStyle:'short'}))+'. Los avisos cambian: vuelve a revisarlo antes de hablar con el propietario.</p>';
+        outP.innerHTML=h; btnP.textContent='Revisar otra vez'; btnA.style.display=d.borrador?'':'none';
+      }
+      try{ var gP=JSON.parse(localStorage.getItem(PK)||'null'); if(gP&&gP.v) pintarP(gP); }catch(_g){}
+      btnA.onclick=function(){ if(!ultimoP||!ultimoP.borrador) return; try{ localStorage.setItem(ultimoP.borrador.clave,JSON.stringify(ultimoP.borrador.valor)); }catch(_s){} window.open('acm.html','_blank'); };
+      btnP.onclick=async function(){
+        var s0=PF.sujetoDe(p);
+        if(!s0.ok){ outP.innerHTML='<p style="font-size:14px;color:#cdd6e4">'+esc(s0.motivo)+'</p>'; return; }
+        var su=s0.su, ses=null; try{ ses=(await SB.auth.getSession()).data.session; }catch(_e){}
+        if(!ses){ outP.innerHTML='<p style="font-size:14px;color:#cdd6e4">Tu sesión venció: vuelve a entrar para revisar el precio.</p>'; return; }
+        btnP.disabled=true; btnP.textContent='Revisando…'; outP.innerHTML='<div class="center-msg" style="padding:20px 0"><div class="spinner"></div>Buscando avisos parecidos en Finca Raíz y Metrocuadrado (puede tardar hasta un minuto)…</div>';
+        async function portal(nombre,intento){
+          var r=null; try{ var resp=await fetch('/api/acm-comparables',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+ses.access_token},body:JSON.stringify(PF.pedidoPortal(nombre,su))}); try{ r=await resp.json(); }catch(_j){ r={ok:false,mensaje:'El servidor respondió con un error ('+resp.status+').'}; } }catch(_n){ r={ok:false,mensaje:'No hubo conexión con el servidor.'}; }
+          if(r&&!r.ok&&r.reintentar&&r.esperar&&!intento){ await new Promise(function(ok){setTimeout(ok,r.esperar*1000);}); return portal(nombre,1); }
+          return r||{ok:false};
+        }
+        var res=await Promise.all([portal('fincaraiz'),portal('metrocuadrado')]);
+        var NOM={fincaraiz:'Finca Raíz',metrocuadrado:'Metrocuadrado',lomaz:'LoMaz Home'}, comps=[], barrios=[], zona='', fuentes={}, avisos=[], n=0;
+        ['fincaraiz','metrocuadrado'].forEach(function(k,i){
+          var r=res[i];
+          if(r&&r.ok){ (r.comparables||[]).forEach(function(c){ c.id='c'+(++n); c.incluido=true; comps.push(c); }); (r.barrios||[]).forEach(function(b){ if(barrios.indexOf(b)<0) barrios.push(b); }); if(r.zona&&!zona) zona=r.zona; fuentes[k]={estado:(r.comparables||[]).length?'ok':'vacio',n:(r.comparables||[]).length}; }
+          else{ var m=(r&&r.codigo==='sin_clave')?'Falta conectar la clave de Claude en Vercel.':(r&&r.codigo==='sesion')?'Tu sesión venció: vuelve a entrar.':((r&&r.mensaje)||'No respondió.'); fuentes[k]={estado:'error',mensaje:m}; avisos.push(NOM[k]+': '+m); }
+        });
+        var zonaB=barrios.slice(); if(su.barrio) zonaB.push(su.barrio);
+        try{
+          var q=await SB.from('propiedades').select('id,titulo,barrio,precio,estrato,area_privada,area_construida,m2_construccion,area_total,habitaciones,banos,parqueaderos,garajes').eq('estado','activa').eq('tipo_operacion',su.operacion).eq('tipo_propiedad',su.tipo);
+          var lz=q.error?[]:PF.inventario(q.data,su,ID,zonaB,LomazACM.mismoBarrio);
+          lz.forEach(function(c){ c.id='c'+(++n); comps.push(c); }); fuentes.lomaz={estado:lz.length?'ok':'vacio',n:lz.length};
+        }catch(_l){ fuentes.lomaz={estado:'error',mensaje:'No se pudo leer el inventario de LoMaz Home.'}; }
+        var otros=false, E=LomazACM.evaluar(su,comps,{otrosEstratos:false});
+        if(!E.ok){ var E2=LomazACM.evaluar(su,comps,{otrosEstratos:true}); if(E2.ok){ E=E2; otros=true; } }
+        var v=PF.veredicto(E,p.precio,su), fecha=new Date().toISOString();
+        var lista=(E.comps||[]).map(function(c){ return {estado:c.r.estado,fuenteN:NOM[c.fuente]||c.fuente,barrio:c.barrio,area:c.area,precio:c.precio,url:c.url}; });
+        var bor=PF.borradorACM(su,comps,fuentes,barrios,zona,fecha); bor.valor.otrosEstratos=otros;
+        var d={su:su,v:v,comps:lista,avisos:avisos,otrosEstratos:otros,borrador:bor,fecha:fecha};
+        try{ localStorage.setItem(PK,JSON.stringify(d)); }catch(_s){}
+        btnP.disabled=false; pintarP(d);
       };
     }
   }
