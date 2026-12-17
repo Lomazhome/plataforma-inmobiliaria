@@ -396,7 +396,7 @@ const ETAPAS=[
 const ETAPA_IDX=Object.fromEntries(ETAPAS.map((e,i)=>[e.k,i]));
 const FUENTES={web:'Página web',whatsapp:'WhatsApp',llamada:'Llamada',referido:'Referido',instagram:'Instagram',facebook:'Facebook',tiktok:'TikTok',portal:'Portal',google:'Google',valla:'Valla / aviso',manual:'Manual',homepage:'Página web',otro:'Otro'};
 const CONSENT_VERSION='v3-2026-11-07', POLITICA_URL='https://www.lomazhome.com/politica-de-datos.html';
-const CANALES={formulario_portada:'formulario de la portada',formulario_contacto:'página de contacto',ficha_propiedad:'ficha de un inmueble',diagnostico:'Diagnóstico LO MÁS',formulario_web:'formulario web',manual:'registro manual',chat_lomi:'chat con Lomi',chat_aria:'chat ARIA de la web'};
+const CANALES={formulario_portada:'formulario de la portada',formulario_contacto:'página de contacto',ficha_propiedad:'ficha de un inmueble',diagnostico:'Diagnóstico LO MÁS',formulario_web:'formulario web',manual:'registro manual',chat_lomi:'chat con Lomi',chat_aria:'chat ARIA de la web',metrocuadrado:'Metrocuadrado',fincaraiz:'Fincaraíz'};
 
 /* ---------- Estado ---------- */
 let uid=null, yo={nombre:'',admin:false}, C=[], S=[], Z=[], P=[], USERS={}, cur=null, curActs=[], filtroTipo='', filtroEtapa='activos', agSel=null;
@@ -428,6 +428,7 @@ function segPendientes(id){return segsDe(id).filter(s=>!s.hecho&&!s.omitido);}
 
 /* ---------- Mensajes de la secuencia de seguimiento (días 0…90) ---------- */
 function msgSeguimiento(c,dia){
+  if(dia===0&&c.primer_mensaje)return c.primer_mensaje; // lead de portal: mensaje con su inmueble y dos horas de visita
   const n=primerNombre(c.nombre)||'';const a=primerNombre(yo.nombre)||'el equipo';const z=c.zona||c.zonas_interes||'tu zona';
   if(c.tipo==='propietario'){
     const inm=c.tipo_inmueble?c.tipo_inmueble.toLowerCase():'inmueble';
@@ -497,7 +498,7 @@ function verTab(v){
 /* ---------- HOY ---------- */
 function tareasHoy(){
   const hoy=hoyISO();
-  const nuevos=C.filter(c=>c.etapa==='nuevo').sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
+  const nuevos=C.filter(c=>c.etapa==='nuevo'&&!c.proxima_fecha).sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
   const segs=S.filter(s=>s.fecha<=hoy).map(s=>({s,c:C.find(c=>c.id===s.contacto_id)})).filter(x=>x.c&&activo(x.c)&&!(x.c.etapa==='nuevo'&&x.s.dia===0));
   const acciones=C.filter(c=>activo(c)&&c.proxima_fecha&&c.proxima_fecha<=hoy);
   const citas=Z.filter(z=>z.fecha_hora.slice(0,10)===hoy);
@@ -515,10 +516,11 @@ function pintarHoy(){
     h+='<div class="hoy-sec"><h3>Nuevos sin contactar <span class="n">'+t.nuevos.length+'</span></h3><p class="sub">Escríbeles ya: el primer mensaje rápido es lo que más convierte.</p>';
     t.nuevos.forEach(c=>{const m=msgSeguimiento(c,0);const tp=tipoDe(c);
       h+='<div class="todo" style="--tc:'+tp.c+'"><div class="t"><div><div class="name">'+esc(c.nombre)+' <span class="pill tipo" style="--tc:'+tp.c+'">'+tp.n+'</span></div>'+
-        '<div class="why">Llegó '+hace(c.created_at)+(c.canal||c.fuente?' por '+esc(CANALES[c.canal]||FUENTES[c.fuente]||c.fuente):'')+(c.propiedad_id&&propTitulo(c.propiedad_id)?' · <b>'+esc(propTitulo(c.propiedad_id))+'</b>':'')+(c.mensaje?'<br>«'+esc(c.mensaje)+'»':'')+'</div></div>'+
+        '<div class="why">Llegó '+hace(c.created_at)+(c.canal||c.fuente?' por '+esc(CANALES[c.canal]||FUENTES[c.fuente]||c.fuente):'')+(c.propiedad_id&&propTitulo(c.propiedad_id)?' · <b>'+esc(propTitulo(c.propiedad_id))+'</b>':(c.fuente==='portal'&&c.notas?'<br>'+esc(c.notas):''))+(c.mensaje?'<br>«'+esc(c.mensaje)+'»':'')+'</div></div>'+
         (c.telefono?'<a class="btn-wa-sm" title="WhatsApp" href="'+waLink(c.telefono,m)+'" target="_blank" onclick="marcarEscrito(\''+c.id+'\',0)"><i class=lzi data-i=chat></i></a>':'')+'</div>'+
         '<div class="msg" onclick="this.classList.toggle(\'open\')">'+esc(m)+'</div>'+
         '<div class="acts">'+(c.telefono?'<a class="btn wa sm" href="'+waLink(c.telefono,m)+'" target="_blank" onclick="marcarEscrito(\''+c.id+'\',0)"><i class=lzi data-i=chat></i> Escribirle</a>':'<span class="hint">Sin teléfono</span>')+
+        botonesRespaldo(c,m,true)+
         '<button class="btn sm" onclick="abrirFicha(\''+c.id+'\')">Abrir ficha</button><button class="btn sm" onclick="copiar(msgSeguimiento(C.find(x=>x.id===\''+c.id+'\'),0))">Copiar mensaje</button></div></div>';
     });h+='</div>';
   }
@@ -547,7 +549,7 @@ function pintarHoy(){
       h+='<div class="todo" style="--tc:'+tp.c+'"><div class="t"><div><div class="name">'+esc(c.nombre)+' <span class="pill tipo" style="--tc:'+tp.c+'">'+tp.n+'</span></div>'+
         '<div class="why'+(atr>0?' late':'')+'"><b style="color:#fff">'+esc(c.proxima_accion||'Hacer seguimiento')+'</b>'+(atr>0?' · atrasado '+atr+' día'+(atr!==1?'s':''):' · para hoy')+'</div></div>'+
         (c.telefono?'<a class="btn-wa-sm" href="'+waLink(c.telefono,'')+'" target="_blank"><i class=lzi data-i=chat></i></a>':'')+'</div>'+
-        '<div class="acts"><button class="btn ok sm" onclick="accionHecha(\''+c.id+'\')">✓ Hecho</button><button class="btn sm" onclick="abrirFicha(\''+c.id+'\')">Abrir ficha</button></div></div>';
+        '<div class="acts"><button class="btn ok sm" onclick="accionHecha(\''+c.id+'\')">✓ Hecho</button>'+botonesRespaldo(c,msgSeguimiento(c,0),false)+'<button class="btn sm" onclick="abrirFicha(\''+c.id+'\')">Abrir ficha</button></div></div>';
     });h+='</div>';
   }
   if(t.sinPlan.length){
@@ -571,6 +573,28 @@ async function marcarEscrito(id,dia){
   if(c.etapa==='nuevo') await sb.from('contactos').update({etapa:'contactado',asesor_id:c.asesor_id||uid}).eq('id',id);
   setTimeout(cargarTodo,800);
 }
+/* Respaldo cuando el número no tiene WhatsApp: llamar, correo o dejar la tarea de llamarlo. */
+function mailLink(c,msg){return 'mailto:'+String(c.email).replace(/[^a-zA-Z0-9@._+-]/g,'')+'?subject='+encodeURIComponent('LoMaz Home'+(propTitulo(c.propiedad_id)?' · '+propTitulo(c.propiedad_id):''))+'&body='+encodeURIComponent(msg||'');}
+function botonesRespaldo(c,msg,conSinWa){
+  let h='';
+  if(c.telefono)h+='<a class="btn sm" href="tel:'+tel10(c.telefono)+'" onclick="registrarIntento(\''+c.id+'\',\'llamada\')"><i class=lzi data-i=telefono></i> Llamar</a>';
+  if(c.email)h+='<a class="btn sm" href="'+mailLink(c,msg)+'" onclick="registrarIntento(\''+c.id+'\',\'correo\')"><i class=lzi data-i=correo></i> Correo</a>';
+  if(conSinWa&&c.telefono)h+='<button class="btn sm" onclick="sinWhatsapp(\''+c.id+'\')">No tiene WhatsApp</button>';
+  return h;
+}
+async function registrarIntento(id,medio){
+  const c=C.find(x=>x.id===id);if(!c)return;
+  await sb.from('contacto_actividades').insert([{contacto_id:id,usuario_id:uid,tipo:medio==='llamada'?'llamada':'nota',texto:medio==='llamada'?'Lo llamó desde Contactos':'Le escribió al correo desde Contactos'}]);
+}
+async function sinWhatsapp(id){
+  const c=C.find(x=>x.id===id);if(!c)return;
+  const accion='Llamar'+(c.email?' o escribir al correo':'')+': el número no tiene WhatsApp';
+  await sb.from('contacto_actividades').insert([{contacto_id:id,usuario_id:uid,tipo:'nota',texto:'El número no tiene WhatsApp'}]);
+  const {error}=await sb.from('contactos').update({proxima_accion:accion,proxima_fecha:hoyISO(),asesor_id:c.asesor_id||uid}).eq('id',id);
+  if(error){toast('No se pudo guardar: '+error.message);return;}
+  toast('Queda en «Acciones programadas» para llamarlo hoy');
+  await cargarTodo();
+}
 async function marcarSeg(sid,enviado){
   const s=S.find(x=>x.id===sid);if(!s)return;
   await sb.from('contacto_seguimientos').update(enviado?{hecho:true,hecho_at:new Date().toISOString(),hecho_por:uid}:{omitido:true}).eq('id',sid);
@@ -581,7 +605,7 @@ async function marcarSeg(sid,enviado){
 async function accionHecha(id){
   const c=C.find(x=>x.id===id);if(!c)return;
   await sb.from('contacto_actividades').insert([{contacto_id:id,usuario_id:uid,tipo:'nota',texto:'✓ Hecho: '+(c.proxima_accion||'seguimiento')}]);
-  await sb.from('contactos').update({proxima_accion:null,proxima_fecha:null}).eq('id',id);
+  await sb.from('contactos').update(Object.assign({proxima_accion:null,proxima_fecha:null},c.etapa==='nuevo'?{etapa:'contactado'}:{})).eq('id',id); // si era nuevo (p. ej. sin WhatsApp y ya lo llamaron), no vuelve a «Nuevos»
   toast('¡Listo! Ahora define el siguiente paso');
   await cargarTodo(); abrirFicha(id);
 }
