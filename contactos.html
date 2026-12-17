@@ -444,6 +444,7 @@ function msgSeguimiento(c,dia){
     };return M[dia]||M[0];
   }
   const verbo=c.tipo==='inquilino'?'tomar en arriendo':'comprar';
+  const vid=videoDe(c);
   const M={
     0:`Hola, ${n}. Soy ${a} de LoMaz Home. Vi que estás buscando ${verbo} ${c.tipo_inmueble_interes?('un '+c.tipo_inmueble_interes.toLowerCase()):'un inmueble'} en ${z}.\n\nPara ayudarte bien, cuéntame:\n1. ¿Para cuándo lo necesitas?\n2. ¿Qué presupuesto manejas?\n3. ¿Cuántas habitaciones necesitas?\n\nCon eso te paso solo opciones que de verdad te sirvan.`,
     1:`Hola, ${n}. Estuve revisando opciones en ${z} con lo que me contaste. Te paso hoy mismo las que mejor encajan, ¿te parece? ¿Hay algo que descarte de entrada (piso, sin ascensor, sin parqueadero)?`,
@@ -451,7 +452,17 @@ function msgSeguimiento(c,dia){
     7:`Hola, ${n}. ¿Sigues en la búsqueda? Si cambió algo (presupuesto, zona, fecha), cuéntame y ajusto las opciones.`,
     14:`${n}, cierro por ahora el seguimiento para no molestarte. Cuando quieras retomar la búsqueda, escríbeme y seguimos donde quedamos.`,
     30:`Hola, ${n}. Entraron inmuebles nuevos en ${z} este mes. Si sigues buscando, te envío los que encajan con lo que querías.`
-  };return M[dia]||M[0];
+  };
+  if(dia===0&&vid)M[0]+=`\n\nAquí puedes ver el video del inmueble: ${vid}`;
+  return M[dia]||M[0];
+}
+// Enlace corto de YouTube del inmueble que le interesa al contacto (si lo tiene)
+function videoDe(c){
+  const pr=c.propiedad_id&&P.find(x=>String(x.id)===String(c.propiedad_id));
+  const u=pr&&pr.video_url;if(!u)return '';
+  const m=String(u).match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([A-Za-z0-9_-]{6,})/i);
+  if(!m)return '';
+  return /youtube\.com\/shorts\//i.test(u)?'https://youtube.com/shorts/'+m[1]:'https://youtu.be/'+m[1];
 }
 
 /* ---------- Arranque ---------- */
@@ -469,7 +480,7 @@ async function cargarTodo(){
   const [rc,rs,rp,ru,rz]=await Promise.all([
     sb.from('contactos').select('*').order('updated_at',{ascending:false}),
     sb.from('contacto_seguimientos').select('*').eq('hecho',false).eq('omitido',false).order('fecha'),
-    sb.from('propiedades').select('id,titulo,barrio,ciudad,estado,precio,tipo_negocio').order('created_at',{ascending:false}).limit(300),
+    sb.from('propiedades').select('id,titulo,barrio,ciudad,estado,precio,tipo_negocio,video_url').order('created_at',{ascending:false}).limit(300),
     sb.from('perfiles_usuarios').select('id,nombre_completo'),
     sb.from('citas').select('*').gte('fecha_hora',new Date(Date.now()-86400000).toISOString()).order('fecha_hora')
   ]);
@@ -557,10 +568,10 @@ function pintarHoy(){
     t.sinPlan.slice(0,12).forEach(c=>{h+=tarjeta(c);});h+='</div></div>';
   }
   if(t.sinConsent.length){
-    h+='<div class="hoy-sec"><h3><i class=lzi data-i=candado></i> Sin autorización de datos <span class="n">'+t.sinConsent.length+'</span></h3><p class="sub">La ley pide prueba de la autorización (Ley 1581 de 2012). Envíales el enlace o registra si ya firmaron la captación.</p>';
+    h+='<div class="hoy-sec"><h3><i class=lzi data-i=candado></i> Sin autorización de datos <span class="n">'+t.sinConsent.length+'</span></h3><p class="sub">La ley pide prueba de la autorización (Ley 1581 de 2012). Envíales el enlace. Si ya autorizaron por WhatsApp o de palabra, márcalo; a los propietarios, si ya firmaron la captación.</p>';
     t.sinConsent.slice(0,10).forEach(c=>{const tp=tipoDe(c);
       h+='<div class="todo" style="--tc:'+tp.c+'"><div class="t"><div><div class="name">'+esc(c.nombre)+' <span class="pill tipo" style="--tc:'+tp.c+'">'+tp.n+'</span></div><div class="why">'+(c.consent_enviado_at?'Enlace enviado '+hace(c.consent_enviado_at)+' · aún no responde':'Llegó por '+esc(CANALES[c.canal]||FUENTES[c.fuente]||c.fuente||'')+' sin casilla de autorización')+'</div></div></div>'+
-        '<div class="acts">'+(c.telefono?'<a class="btn wa sm" href="'+waLink(c.telefono,msgAutorizacion(c))+'" target="_blank" onclick="enlaceEnviado(\''+c.id+'\')"><i class=lzi data-i=chat></i> Enviar enlace</a>':'')+'<button class="btn sm" onclick="registrarConsent(\''+c.id+'\',\'captacion\')">Ya firmó la captación</button><button class="btn sm" onclick="abrirFicha(\''+c.id+'\')">Abrir ficha</button></div></div>';
+        '<div class="acts">'+(c.telefono?'<a class="btn wa sm" href="'+waLink(c.telefono,msgAutorizacion(c))+'" target="_blank" onclick="enlaceEnviado(\''+c.id+'\')"><i class=lzi data-i=chat></i> Enviar enlace</a>':'')+botonesConsent(c,'sm')+'<button class="btn sm" onclick="abrirFicha(\''+c.id+'\')">Abrir ficha</button></div></div>';
     });h+='</div>';
   }
   $('hoyCont').innerHTML=h;
@@ -818,12 +829,17 @@ function consentHTML(c){
   if(c.consent_at) return '<div class="consent ok"><i class=lzi data-i=candado></i> Autorización de datos ✓ '+fechaHora(c.consent_at)+' · '+esc(c.consent_version||'')+(c.consent_canal?' · '+esc(c.consent_canal.replace(/_/g,' ')):'')+'</div>';
   return '<div class="consent warn"><i class=lzi data-i=alerta></i> <b>Sin autorización de datos</b> (Ley 1581). '+(c.consent_enviado_at?'Enlace enviado '+hace(c.consent_enviado_at)+'. ':'')+
     '<div class="quick" style="margin:.5rem 0 0">'+(c.telefono?'<a class="btn wa xs" href="'+waLink(c.telefono,msgAutorizacion(c))+'" target="_blank" onclick="enlaceEnviado(\''+c.id+'\')"><i class=lzi data-i=chat></i> Enviar enlace</a>':'')+
-    '<button class="btn xs" onclick="registrarConsent(\''+c.id+'\',\'captacion\')">Ya firmó la captación</button><button class="btn xs" onclick="registrarConsent(\''+c.id+'\',\'verbal\')">Autorizó de palabra</button></div></div>';
+    botonesConsent(c,'xs')+'</div></div>';
+}
+// «Ya firmó la captación» solo tiene sentido para propietarios (lead de captación); a inquilinos y compradores no se les capta nada.
+function botonesConsent(c,tam){
+  return (c.tipo==='propietario'?'<button class="btn '+tam+'" onclick="registrarConsent(\''+c.id+'\',\'captacion\')">Ya firmó la captación</button>':'')+
+    '<button class="btn '+tam+'" onclick="registrarConsent(\''+c.id+'\',\'verbal\')">Ya autorizó</button>';
 }
 function msgAutorizacion(c){return 'Hola, '+primerNombre(c.nombre)+'. Soy '+(primerNombre(yo.nombre)||'el equipo')+' de LoMaz Home. Para poder atender tu solicitud y guardar tus datos de contacto, la ley nos pide tu autorización. Es un clic, aquí: https://www.lomazhome.com/autorizacion.html?c='+c.consent_token+'\n\nGracias.';}
 async function enlaceEnviado(id){await sb.from('contactos').update({consent_enviado_at:new Date().toISOString()}).eq('id',id);await sb.from('contacto_actividades').insert([{contacto_id:id,usuario_id:uid,tipo:'whatsapp',texto:'Envió el enlace de autorización de datos'}]);setTimeout(()=>refrescar(id),800);}
 async function registrarConsent(id,canal){
-  if(!confirm(canal==='captacion'?'¿Confirmas que esta persona ya aceptó la autorización en el formulario de captación?':'¿Confirmas que esta persona te autorizó de palabra el tratamiento de sus datos? Se registra con tu usuario y la fecha de hoy.'))return;
+  if(!confirm(canal==='captacion'?'¿Confirmas que esta persona ya aceptó la autorización en el formulario de captación?':'¿Confirmas que esta persona ya autorizó el tratamiento de sus datos (por WhatsApp o de palabra)? Se registra con tu usuario y la fecha de hoy.'))return;
   const {error}=await sb.from('contactos').update({consent_at:new Date().toISOString(),consent_version:CONSENT_VERSION,consent_canal:canal,consent_pagina:'contactos.html'}).eq('id',id);
   if(error){toast(error.message);return;} toast('Autorización registrada'); refrescar(id);
 }
