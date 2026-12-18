@@ -11,11 +11,18 @@
 //   { modo: "reiniciar", sesion }               → borra la conversación de prueba
 //   { modo: "estado" }                          → dice si falta alguna variable en Vercel
 //   { modo: "textos" }                          → los mensajes fijos por defecto (los revisados por legal)
+//   { modo: "bandeja_enviar", conversacion_id, texto }
+//                                               → Bandeja (bandeja.html): el equipo le contesta de verdad a
+//                                                 un cliente por WhatsApp. Este sí sale por Meta. La lógica
+//                                                 está en api/_lib/bandeja.js. Va en este archivo para no
+//                                                 sumar otra función de Vercel (el plan Hobby permite 12).
 
 const { crearAgente } = require("./_lib/agente-mensajeria.js");
 const { crearRepositorio, SUPABASE_URL } = require("./_lib/supabase-servidor.js");
 const { crearClaude } = require("./_lib/claude.js");
 const { MENSAJES } = require("./_lib/textos-lomi.js");
+const { crearEnvioEquipo } = require("./_lib/bandeja.js");
+const whatsapp = require("./_lib/canales/whatsapp.js");
 
 // Llave pública (la misma de config.js). Solo sirve para comprobar la sesión.
 const SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxuaW91ZWJwdXV1cWN0cmd4b2l3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgwODM5NjgsImV4cCI6MjA5MzY1OTk2OH0.8w-TcD8JKkHQpnybaj-ANz-4k4hznFoIwFr_ZatqPtA";
@@ -56,6 +63,15 @@ function resumen(conv){
   return { estado: conv.estado || "nuevo", atendido_por: conv.atendido_por || "agente", propiedad_actual_id: conv.propiedad_actual_id || null, motivo_humano: conv.motivo_humano || null, consentimientos: conv.consentimientos || {} };
 }
 
+// Bandeja: una persona del equipo le escribe al cliente por WhatsApp (no usa a Claude).
+async function enviarDesdeBandeja(usuario, cuerpo, res){
+  if(!process.env.SUPABASE_SERVICE_KEY) return responder(res, 503, { ok: false, mensaje: "Falta configurar en Vercel: SUPABASE_SERVICE_KEY." });
+  const enviar = crearEnvioEquipo({ repo: crearRepositorio(process.env.SUPABASE_SERVICE_KEY), enviarWhatsapp: whatsapp.crearEnvio() });
+  const r = await enviar({ usuarioId: usuario.id, conversacionId: cuerpo.conversacion_id, texto: cuerpo.texto });
+  if(!r.ok) return responder(res, r.http, { ok: false, mensaje: r.mensaje, codigo: r.codigo });
+  return responder(res, 200, { ok: true, guardado: r.guardado, conversacion: r.conversacion, aviso: r.aviso });
+}
+
 async function atender(req, res){
   if(req.method !== "POST") return responder(res, 405, { ok: false, mensaje: "Esta dirección solo recibe solicitudes del panel." });
   const cuerpo = await leerCuerpo(req);
@@ -64,6 +80,8 @@ async function atender(req, res){
   const token = String((req.headers && (req.headers.authorization || req.headers.Authorization)) || "").replace(/^Bearer\s+/i, "");
   const usuario = await usuarioDeLaSesion(token);
   if(!usuario) return responder(res, 401, { ok: false, mensaje: "Tu sesión venció. Vuelve a entrar a la plataforma." });
+
+  if(cuerpo.modo === "bandeja_enviar") return enviarDesdeBandeja(usuario, cuerpo, res);
 
   const faltan = ["SUPABASE_SERVICE_KEY", "ANTHROPIC_API_KEY"].filter(function(v){ return !process.env[v]; });
   if(cuerpo.modo === "estado") return responder(res, 200, { ok: true, faltan: faltan });

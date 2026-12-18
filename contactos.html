@@ -803,7 +803,7 @@ async function cargarChat(id){
   const {data:convs}=await sb.from('msj_conversaciones').select('id,canal,estado,atendido_por,ultimo_mensaje_at').eq('contacto_id',id);
   if(!cur||cur.id!==id)return;
   if(convs&&convs.length){
-    const {data:msgs}=await sb.from('msj_mensajes').select('conversacion_id,direccion,tipo,contenido,media_url,created_at').in('conversacion_id',convs.map(c=>c.id)).order('created_at',{ascending:false}).limit(200);
+    const {data:msgs}=await sb.from('msj_mensajes').select('conversacion_id,direccion,tipo,contenido,media_url,herramienta_usada,created_at').in('conversacion_id',convs.map(c=>c.id)).order('created_at',{ascending:false}).limit(200);
     if(!cur||cur.id!==id)return;
     curChat={id:id,convs:convs,msgs:(msgs||[]).reverse()};
   }
@@ -825,10 +825,10 @@ function pintarChat(){
   let h='';
   if(lomi.convs.length){
     const humano=lomi.convs.some(c=>c.atendido_por==='humano');
-    h+='<h4>Conversación con Lomi <span>'+(humano?'pasada al equipo':'la atiende Lomi')+' · '+lomi.msgs.length+' mensajes</span></h4>'+
+    h+='<h4>Conversación con Lomi <span>'+(humano?'pasada al equipo':'la atiende Lomi')+' · '+lomi.msgs.length+' mensajes · <a href="bandeja.html?c='+encodeURIComponent(lomi.convs[0].id)+'" style="color:var(--gold)">Contestar en la Bandeja</a></span></h4>'+
       (lomi.msgs.length?burbujas(lomi.msgs.map(m=>{
         const t=String(m.contenido||'').replace(/^\[botón:[^\]]*\]\s*/,'');
-        return {t:m.tipo==='imagen'&&!t?'Foto enviada':t,s:m.direccion==='salida',q:m.direccion==='salida'?'Lomi':'Cliente',f:m.created_at};
+        return {t:m.tipo==='imagen'&&!t?'Foto enviada':t,s:m.direccion==='salida',q:m.direccion==='salida'?(/^equipo:/.test(m.herramienta_usada||'')?'Equipo':'Lomi'):'Cliente',f:m.created_at};
       })):'<p class="hint">Aún no hay mensajes.</p>');
   }
   aria.forEach(a=>{

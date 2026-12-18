@@ -20,6 +20,7 @@
       "agregar-propiedad.html": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 8v8M8 12h8\"/>",
       "mis-propiedades.html": "<path d=\"M8 6h12M8 12h12M8 18h12\"/><path d=\"M4 6h.01M4 12h.01M4 18h.01\"/>",
       "contactos.html": "<circle cx=\"9\" cy=\"8\" r=\"3.5\"/><path d=\"M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5\"/><path d=\"M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.8c1.7.8 2.7 2.5 3 5.2\"/>",
+      "bandeja.html": "<path d=\"M3 13h5l1.5 3h5l1.5-3h5\"/><path d=\"M5.5 5h13L21 13v6H3v-6z\"/>",
       "formatos.html": "<path d=\"M6 3h8l4 4v14H6z\"/><path d=\"M14 3v4h4M9 12h6M9 16h6\"/>",
       "mensajeria.html": "<path d=\"M4 5h16v11H9l-5 4z\"/>",
       "portales.html": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18\"/>",
@@ -40,6 +41,7 @@
       { h: 'agregar-propiedad.html', n: 'Agregar inmueble' },
       { h: 'mis-propiedades.html',   n: 'Mis inmuebles' },
       { h: 'contactos.html',         n: 'Contactos (CRM)' },
+      { h: 'bandeja.html',           n: 'Bandeja de WhatsApp' },
       { h: 'formatos.html',          n: 'Formatos' },
       { h: 'mensajeria.html',        n: 'Mensajes (Lomi)' } ] },
     { t: 'Publicación', l: [

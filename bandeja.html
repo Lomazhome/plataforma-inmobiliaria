@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<link rel="manifest" href="/app/crm.webmanifest">
+<meta name="theme-color" content="#0D1C39">
+<link rel="apple-touch-icon" href="/app/icono-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="LoMaz CRM">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Bandeja de WhatsApp | LoMaz Home</title>
+<meta name="robots" content="noindex">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#0D1B2E;--navy-2:#162540;--gold:#c9a96e;--gold-d:#a07840;--line:rgba(255,255,255,.10);--line-strong:rgba(201,169,110,.35);--txt:#f5f1ea;--txt-soft:#a8a29e;--txt-mute:#6b6660;--serif:'Cormorant Garamond',Georgia,serif;--sans:'Inter',system-ui,-apple-system,sans-serif;--r-sm:8px;--r:12px;--wa:#25D366;--ok:#2ecc71;--bad:#ff6b6b;--urge:#ff9f43;--topbar:70px}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:var(--sans);background:var(--navy);color:var(--txt);min-height:100vh;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+button{font-family:var(--sans)}
+.topbar{background:linear-gradient(180deg,#0A1626 0%,#0D1B2E 100%);border-bottom:1px solid var(--line);padding:.9rem 1.75rem;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:50;height:var(--topbar)}
+.brand{display:flex;align-items:center;gap:.85rem}
+.brand-svg{width:42px;height:42px;flex-shrink:0}
+.brand-text{font-family:var(--serif);font-size:1.55rem;font-weight:500;letter-spacing:.5px;line-height:1}
+.brand-text .lo{color:var(--gold)}
+.brand-text .ho{color:#fff;font-family:var(--sans);font-size:.78rem;letter-spacing:6px;font-weight:400;display:block;margin-top:2px;text-transform:uppercase}
+.topbar-right{display:flex;align-items:center;gap:1rem}
+.btn-back{background:transparent;border:1px solid var(--line);color:var(--txt-soft);padding:.5rem 1rem;border-radius:var(--r-sm);cursor:pointer;font-size:.8rem;font-weight:500;letter-spacing:.5px;font-family:var(--sans)}
+.btn-back:hover{border-color:var(--gold);color:var(--gold)}
+
+/* Botones */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.45rem;padding:.75rem 1.2rem;border-radius:10px;font-size:.9rem;font-weight:600;cursor:pointer;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--txt);transition:all .18s;min-height:46px;white-space:nowrap}
+.btn:hover{border-color:var(--gold);color:var(--gold)}
+.btn.gold{background:linear-gradient(135deg,var(--gold),var(--gold-d));color:var(--navy);border:none}
+.btn.gold:hover{color:var(--navy);box-shadow:0 6px 18px rgba(201,169,110,.35)}
+.btn.sm{padding:.5rem .85rem;font-size:.8rem;min-height:40px;border-radius:9px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+
+/* Distribución: lista a la izquierda, conversación a la derecha */
+.bandeja{display:grid;grid-template-columns:380px 1fr;height:calc(100vh - var(--topbar));height:calc(100dvh - var(--topbar))}
+.lado{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;background:#0B1829}
+.lado-head{padding:1rem 1rem .6rem}
+.titulo{font-family:var(--serif);font-size:1.9rem;font-weight:500;color:#fff;line-height:1}
+.sub{color:var(--txt-soft);font-size:.82rem;margin-top:.3rem;font-weight:300}
+.buscar{margin-top:.8rem;width:100%;background:rgba(13,27,46,.6);border:1px solid var(--line);border-radius:10px;padding:.75rem .95rem;color:var(--txt);font-size:16px;outline:none;min-height:46px}
+.buscar:focus{border-color:var(--gold)}
+.chips{display:flex;gap:.4rem;overflow-x:auto;scrollbar-width:none;padding:.7rem 0 .2rem}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;display:inline-flex;align-items:center;gap:.35rem;padding:.5rem .85rem;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--txt-soft);font-size:.82rem;font-weight:600;cursor:pointer;min-height:40px;white-space:nowrap}
+.chip .n{background:rgba(255,255,255,.1);border-radius:999px;padding:.05rem .5rem;font-size:.72rem;color:#fff}
+.chip.active{border-color:var(--gold);color:#fff;background:rgba(201,169,110,.16)}
+.chip.active .n{background:var(--gold);color:var(--navy)}
+.chip.urge.active{border-color:var(--urge);background:rgba(255,159,67,.16)}
+.chip.urge.active .n{background:var(--urge)}
+.lista{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:.2rem .5rem 6rem}
+.item{display:flex;gap:.75rem;width:100%;text-align:left;background:none;border:1px solid transparent;border-radius:12px;padding:.8rem .7rem;cursor:pointer;color:var(--txt);align-items:flex-start;margin-bottom:.2rem}
+.item:hover{background:rgba(255,255,255,.04)}
+.item.sel{background:rgba(201,169,110,.10);border-color:var(--line-strong)}
+.item.urge{border-left:4px solid var(--urge)}
+.av{width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff;flex-shrink:0;border:1px solid var(--line);font-size:1rem}
+.item.urge .av{background:rgba(255,159,67,.18);border-color:rgba(255,159,67,.5)}
+.item .cuerpo{flex:1;min-width:0}
+.item .l1{display:flex;justify-content:space-between;gap:.5rem;align-items:baseline}
+.item .nom{font-weight:600;font-size:.98rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .hora{font-size:.74rem;color:var(--txt-mute);flex-shrink:0}
+.item.urge .hora{color:var(--urge);font-weight:600}
+.item .prev{font-size:.84rem;color:var(--txt-soft);margin-top:.2rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .l3{display:flex;gap:.35rem;margin-top:.4rem;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;padding:.15rem .55rem;border-radius:999px;font-size:.74rem;font-weight:700;border:1px solid transparent;white-space:nowrap}
+.pill.lomi{background:rgba(91,156,255,.14);color:#9cc2ff;border-color:rgba(91,156,255,.35)}
+.pill.equipo{background:rgba(46,204,113,.12);color:#8fe0ad;border-color:rgba(46,204,113,.35)}
+.pill.urge{background:var(--urge);color:#2a1600}
+.pill.canal{background:rgba(255,255,255,.06);color:var(--txt-soft);border-color:var(--line)}
+.vacio{text-align:center;padding:2.2rem 1rem;color:var(--txt-mute);font-size:.92rem;line-height:1.6}
+.vacio b{display:block;font-family:var(--serif);font-size:1.45rem;color:var(--txt-soft);font-weight:500;margin-bottom:.3rem}
+.error{margin:1rem;padding:.9rem 1rem;border-radius:10px;font-size:.86rem;line-height:1.5;background:rgba(220,53,69,.10);border:1px solid rgba(220,53,69,.35);color:#ff9b9b}
+
+/* Conversación */
+.hilo{display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--navy)}
+.hilo-head{padding:.8rem 1rem;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;background:#0F1E36}
+.volver{display:none;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:none;color:#fff;font-size:1.3rem;cursor:pointer;flex-shrink:0}
+.hilo-head .quien{flex:1;min-width:0}
+.hilo-head .nom{font-family:var(--serif);font-size:1.45rem;color:#fff;font-weight:500;line-height:1.1;overflow-wrap:anywhere}
+.hilo-head .tel{font-size:.8rem;color:var(--txt-soft);margin-top:.15rem}
+.hilo-head .tel a{color:var(--gold)}
+.acciones{display:flex;gap:.45rem;flex-wrap:wrap}
+.aviso{margin:.7rem 1rem 0;padding:.75rem .9rem;border-radius:10px;font-size:.86rem;line-height:1.5}
+.aviso.urge{background:rgba(255,159,67,.10);border:1px solid rgba(255,159,67,.4);color:#ffd2a8}
+.aviso.urge b{color:#fff}
+.aviso.info{background:rgba(91,156,255,.08);border:1px solid rgba(91,156,255,.3);color:#c4dafb}
+.mensajes{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:1rem;display:flex;flex-direction:column;gap:.45rem}
+.dia{align-self:center;font-size:.74rem;color:var(--txt-soft);background:rgba(255,255,255,.06);border-radius:999px;padding:.2rem .7rem;margin:.5rem 0}
+.b{max-width:78%;padding:.6rem .8rem;border-radius:14px;font-size:.95rem;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;background:rgba(255,255,255,.07);color:#ece6da;align-self:flex-start;border-bottom-left-radius:4px}
+.b.s{align-self:flex-end;background:rgba(91,156,255,.13);border:1px solid rgba(91,156,255,.25);border-bottom-left-radius:14px;border-bottom-right-radius:4px}
+.b.s.eq{background:rgba(201,169,110,.16);border-color:rgba(201,169,110,.35)}
+.b .pie{display:block;font-size:.7rem;color:var(--txt-mute);margin-top:.25rem;text-align:right}
+.b.s .pie b{color:#9cc2ff;font-weight:600}
+.b.s.eq .pie b{color:var(--gold)}
+.b img{display:block;max-width:100%;max-height:260px;border-radius:10px;margin-bottom:.3rem}
+.b .nota{color:var(--txt-soft);font-style:italic}
+.escribir{border-top:1px solid var(--line);padding:.75rem 1rem calc(.75rem + env(safe-area-inset-bottom));background:#0F1E36}
+.escribir .fila{display:flex;gap:.6rem;align-items:flex-end}
+.escribir textarea{flex:1;background:rgba(13,27,46,.7);border:1px solid var(--line);border-radius:12px;padding:.8rem .95rem;color:var(--txt);font-family:var(--sans);font-size:16px;line-height:1.4;outline:none;resize:none;min-height:56px;max-height:180px}
+.escribir textarea:focus{border-color:var(--gold)}
+.escribir textarea:disabled{opacity:.45}
+.escribir .btn.gold{min-height:56px;padding:0 1.4rem;font-size:1rem}
+.escribir .ayuda{font-size:.78rem;color:var(--txt-mute);margin-top:.45rem;line-height:1.45}
+.escribir .bloqueo{font-size:.88rem;color:#ffd2a8;background:rgba(255,159,67,.10);border:1px solid rgba(255,159,67,.35);border-radius:10px;padding:.7rem .85rem;margin-bottom:.6rem;line-height:1.5}
+.nada{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--txt-mute);padding:2rem;font-size:.95rem;line-height:1.6}
+.nada b{display:block;font-family:var(--serif);font-size:1.6rem;color:var(--txt-soft);font-weight:500;margin-bottom:.3rem}
+.toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:#1d2f4d;border:1px solid var(--line-strong);color:#fff;padding:.75rem 1.1rem;border-radius:10px;font-size:.88rem;z-index:200;box-shadow:0 10px 30px rgba(0,0,0,.4);opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;text-align:center}
+.toast.on{opacity:1}
+
+/* Celular: primero la lista; al tocar una conversación, se abre a pantalla completa */
+@media(max-width:900px){
+  :root{--topbar:62px}
+  .topbar{padding:.6rem 1rem}
+  .topbar .btn-back{display:none}
+  .bandeja{grid-template-columns:1fr}
+  .lado{border-right:none}
+  .hilo{display:none}
+  body.hilo-abierto .lado{display:none}
+  body.hilo-abierto .hilo{display:flex;position:fixed;inset:0;z-index:60}
+  body.hilo-abierto .topbar{display:none}
+  body.hilo-abierto #lmz-adm-btn{display:none!important}
+  .volver{display:inline-flex;align-items:center;justify-content:center}
+  .b{max-width:88%}
+  .hilo-head .acciones{width:100%}
+  .hilo-head .acciones .btn{flex:1}
+}
+</style>
+<link rel="stylesheet" href="lomaz-iconos.css"/>
+<link rel="stylesheet" href="lomaz-panel.css"/>
+<script>
+/* App LoMaz CRM: se puede instalar en el celular (pantalla de inicio) */
+if('serviceWorker' in navigator){navigator.serviceWorker.register('/app-sw.js').catch(function(){});}
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__lhInstalar=e;var b=document.getElementById('lhInstalarApp');if(b)b.style.display='';});
+window.addEventListener('appinstalled',function(){var b=document.getElementById('lhInstalarApp');if(b)b.style.display='none';});
+function lhInstalarApp(){var e=window.__lhInstalar;if(!e)return;e.prompt();e.userChoice.finally(function(){window.__lhInstalar=null;var b=document.getElementById('lhInstalarApp');if(b)b.style.display='none';});}
+</script>
+</head>
+<body>
+<div class="topbar">
+<a href="dashboard.html" class="brand">
+<svg class="brand-svg" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" fill="none"><path d="M30 55 L30 85 L70 85 L70 55" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/><path d="M22 58 L50 30 L78 58" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M45 35 L45 22" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/><path d="M44 85 L44 70 L52 70 L52 85" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/><path d="M82 55 Q83 65 84 75 Q85 82 86 88" stroke="#c9a96e" stroke-width="1.2" stroke-linecap="round"/><path d="M84 60 L80 62 M84 65 L88 67 M85 70 L81 72 M85 75 L89 77 M86 80 L82 82" stroke="#c9a96e" stroke-width="1" stroke-linecap="round"/></svg>
+<div class="brand-text"><span class="lo">LoMaz</span><span class="ho">Home</span></div>
+</a>
+<div class="topbar-right"><button id="lhInstalarApp" class="btn-back" style="display:none;border-color:var(--gold);color:var(--gold)" onclick="lhInstalarApp()">Instalar app</button><button class="btn-back" onclick="window.location.href='dashboard.html'">← Inicio</button><div style="position:relative"><div id="topAvatarMini" title="Perfil" style="width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,#c9a96e,#a07840);color:#0D1B2E;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1rem;cursor:pointer;flex-shrink:0;box-shadow:0 2px 8px rgba(201,169,110,.3)">?</div><div id="topAvatarMenu" style="display:none;position:absolute;right:0;top:52px;background:#122036;border:1px solid rgba(201,169,110,.25);border-radius:12px;min-width:210px;box-shadow:0 8px 30px rgba(0,0,0,.45);overflow:hidden;z-index:9999"><div style="padding:.9rem 1.1rem;border-bottom:1px solid rgba(201,169,110,.25)"><div id="topName" style="font-size:.9rem;color:#f5f1ea;font-weight:600;white-space:nowrap">&nbsp;</div><div id="topRole" style="font-size:.8125rem;color:#c9a96e;letter-spacing:0;margin-top:2px">&nbsp;</div></div><a href="perfil-asesor.html" style="display:block;padding:.75rem 1.1rem;color:#e8e8ea;text-decoration:none;font-size:.88rem">Mi Perfil</a><a href="mis-propiedades.html" style="display:block;padding:.75rem 1.1rem;color:#e8e8ea;text-decoration:none;font-size:.88rem;border-top:1px solid rgba(255,255,255,.06)">Mis Propiedades</a><a href="#" id="topLogoutBtn" style="display:block;padding:.75rem 1.1rem;color:#e57373;text-decoration:none;font-size:.88rem;border-top:1px solid rgba(255,255,255,.06)">Cerrar Sesión</a></div></div></div>
+</div>
+
+<div class="bandeja">
+  <aside class="lado">
+    <div class="lado-head">
+      <h1 class="titulo">Bandeja</h1>
+      <p class="sub">Los mensajes de WhatsApp de los clientes. Aquí los lees y los contestas.</p>
+      <input id="buscar" class="buscar" type="search" placeholder="Buscar por nombre o número" autocomplete="off">
+      <div class="chips" id="chips">
+        <button class="chip active" data-f="todas">Todas <span class="n" id="nTodas">0</span></button>
+        <button class="chip urge" data-f="necesitan">Te necesitan <span class="n" id="nNecesitan">0</span></button>
+        <button class="chip" data-f="lomi">Lomi atendiendo <span class="n" id="nLomi">0</span></button>
+      </div>
+    </div>
+    <div class="lista" id="lista"><div class="vacio">Cargando conversaciones…</div></div>
+  </aside>
+
+  <section class="hilo" id="hilo">
+    <div class="nada" id="nada"><div><b>Elige una conversación</b>Toca un nombre de la lista para leer y contestar.</div></div>
+    <div id="abierta" style="display:none;flex:1;min-height:0;flex-direction:column">
+      <div class="hilo-head">
+        <button class="volver" id="volver" aria-label="Volver a la lista">←</button>
+        <div class="quien"><div class="nom" id="hNom"></div><div class="tel" id="hTel"></div></div>
+        <div class="acciones">
+          <button class="btn sm" id="btnTomar">Tomar la conversación</button>
+          <button class="btn sm" id="btnDevolver">Devolver a Lomi</button>
+        </div>
+      </div>
+      <div id="hAviso"></div>
+      <div class="mensajes" id="mensajes"></div>
+      <div class="escribir">
+        <div class="bloqueo" id="bloqueo" style="display:none"></div>
+        <div class="fila">
+          <textarea id="txt" rows="2" placeholder="Escribe tu respuesta…" maxlength="4096"></textarea>
+          <button class="btn gold" id="btnEnviar">Enviar</button>
+        </div>
+        <div class="ayuda" id="ayuda"></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================
+   BANDEJA · el equipo lee y contesta los WhatsApp de los clientes
+   - Lee msj_conversaciones y msj_mensajes con la sesión del usuario (RLS: solo el equipo activo).
+   - «Tomar» y «Devolver a Lomi» cambian atendido_por directo en la tabla (RLS lo permite al equipo).
+   - Enviar va al servidor (api/mensajeria-simulador.js, modo «bandeja_enviar»), que revisa la
+     sesión, la regla de 24 horas de WhatsApp, envía por Meta y guarda el mensaje.
+   - Se actualiza sola cada 15 segundos.
+   ============================================================ */
+const K=atob("ZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5LmV5SnBjM01pT2lKemRYQmhZbUZ6WlNJc0luSmxaaUk2SW14dWFXOTFaV0p3ZFhWMWNXTjBjbWQ0YjJsM0lpd2ljbTlzWlNJNkltRnViMjRpTENKcFlYUWlPakUzTnpnd09ETTVOamdzSW1WNGNDSTZNakE1TXpZMU9UazJPSDAuOHctVGNEOEpLa0hRcG55YmFqLUFOei00azRoem5Gb0l3RnJfWmF0cVB0QQ==");
+const U="https://lniouebpuuuqctrgxoiw.supabase.co";
+const sb=supabase.createClient(U,K);
+const $=id=>document.getElementById(id);
+const VENTANA_MS=24*60*60*1000;
+const MAX_CONVS=100;
+const MOTIVOS={negociacion:'quiere negociar o hacer una oferta',persona:'pidió hablar con una persona',dato_faltante:'pidió un dato que Lomi no tiene',propietario:'es propietario y quiere vender o arrendar',visita:'quiere agendar una visita',molesto:'está molesto',otro:'necesita atención del equipo'};
+
+let uid=null, convs=[], ultimos={}, perfiles={}, filtro='todas', busqueda='', actualId=null, hilo=[], firmaHilo='', enviando=false;
+
+function esc(t){return String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function sinTildes(t){return String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();}
+function toast(t,ms){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),ms||3200);}
+function telBonito(n){const d=String(n||'').replace(/\D/g,'');if(d.length===12&&d.startsWith('57'))return '+57 '+d.slice(2,5)+' '+d.slice(5,8)+' '+d.slice(8);return d?'+'+d:'';}
+function nombreDe(c){return (c.nombre||'').trim()||telBonito(c.id_externo)||'Sin nombre';}
+function esEquipo(m){return !!m&&m.direccion==='salida'&&/^equipo:/.test(m.herramienta_usada||'');}
+// «Te necesita»: Lomi la pasó al equipo (o alguien la tomó) y lo último no lo escribió el equipo.
+function necesita(c){return c.atendido_por==='humano'&&!esEquipo(ultimos[c.id]);}
+function mismoDia(a,b){return a.getFullYear()===b.getFullYear()&&a.getMonth()===b.getMonth()&&a.getDate()===b.getDate();}
+function hora(d){return d.toLocaleTimeString('es-CO',{hour:'numeric',minute:'2-digit'});}
+function cuando(iso){
+  if(!iso)return '';const d=new Date(iso),hoy=new Date(),ayer=new Date(Date.now()-864e5);
+  if(mismoDia(d,hoy))return hora(d);
+  if(mismoDia(d,ayer))return 'Ayer';
+  return d.toLocaleDateString('es-CO',{day:'numeric',month:'short'});
+}
+function diaTexto(d){const hoy=new Date(),ayer=new Date(Date.now()-864e5);if(mismoDia(d,hoy))return 'Hoy';if(mismoDia(d,ayer))return 'Ayer';return d.toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'});}
+function quienEquipo(m){const id=String(m.herramienta_usada||'').slice(7);const n=(perfiles[id]||'').trim().split(/\s+/)[0];return n||'Equipo';}
+// Texto que se muestra de un mensaje (sin las marcas internas de los botones).
+function textoDe(m){
+  const t=String(m.contenido||'').replace(/^\[botón:[^\]]*\]\s*/,'').trim();
+  if(m.tipo==='audio')return {nota:'Nota de voz. Por ahora no se puede escuchar desde aquí.'};
+  if(m.tipo==='imagen'&&!m.media_url&&m.direccion==='entrada')return {nota:'Mandó una foto. Por ahora no se ve desde aquí.',t:t};
+  if(m.tipo==='otro'&&!t)return {nota:'Mandó algo que no es texto (sticker, ubicación o similar).'};
+  return {t:t};
+}
+function previa(m){
+  if(!m)return 'Sin mensajes';
+  const x=textoDe(m);const t=x.t||x.nota||(m.tipo==='imagen'?'Foto':'—');
+  if(m.direccion==='salida')return (esEquipo(m)?quienEquipo(m):'Lomi')+': '+t;
+  return t;
+}
+
+/* ---------- Arranque ---------- */
+(async()=>{
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session){location.href='login.html';return;}
+  uid=session.user.id;
+  try{const {data}=await sb.from('perfiles_usuarios').select('id,nombre_completo');(data||[]).forEach(p=>{perfiles[p.id]=p.nombre_completo||'';});}catch(e){}
+  await cargarLista();
+  const c=new URLSearchParams(location.search).get('c');
+  if(c)abrir(c,false);
+  setInterval(refrescar,15000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refrescar();});
+})();
+
+/* ---------- Lista ---------- */
+async function cargarLista(){
+  const {data,error}=await sb.from('msj_conversaciones')
+    .select('id,canal,id_externo,nombre,estado,atendido_por,motivo_humano,contacto_id,propiedad_actual_id,datos,ultimo_mensaje_at')
+    .neq('canal','simulador').order('ultimo_mensaje_at',{ascending:false}).limit(MAX_CONVS);
+  if(error){$('lista').innerHTML='<div class="error">No se pudieron cargar las conversaciones. Revisa tu conexión y vuelve a abrir la página.</div>';return;}
+  convs=data||[];
+  const nuevos={};
+  if(convs.length){
+    const {data:ms}=await sb.from('msj_mensajes').select('id,conversacion_id,direccion,tipo,contenido,media_url,herramienta_usada,created_at')
+      .in('conversacion_id',convs.map(c=>c.id)).order('created_at',{ascending:false}).limit(1500);
+    (ms||[]).forEach(m=>{if(!nuevos[m.conversacion_id])nuevos[m.conversacion_id]=m;});
+  }
+  ultimos=nuevos;
+  pintarLista();
+}
+function visibles(){
+  const q=sinTildes(busqueda.trim()),dig=busqueda.replace(/\D/g,'');
+  return convs.filter(c=>{
+    if(filtro==='necesitan'&&!necesita(c))return false;
+    if(filtro==='lomi'&&c.atendido_por!=='agente')return false;
+    if(!q)return true;
+    return sinTildes(c.nombre).includes(q)||(dig.length>=3&&String(c.id_externo||'').includes(dig));
+  });
+}
+function pintarLista(){
+  $('nTodas').textContent=convs.length;
+  $('nNecesitan').textContent=convs.filter(necesita).length;
+  $('nLomi').textContent=convs.filter(c=>c.atendido_por==='agente').length;
+  const vs=visibles();
+  if(!vs.length){
+    const msg=busqueda?'Nadie con ese nombre o número.':(filtro==='necesitan'?'Nadie te está esperando ahora.':(filtro==='lomi'?'Lomi no está atendiendo a nadie ahora.':'Todavía no ha escrito nadie.'));
+    $('lista').innerHTML='<div class="vacio"><b>'+(filtro==='necesitan'&&!busqueda?'Todo al día':'Nada por aquí')+'</b>'+esc(msg)+'</div>';return;
+  }
+  $('lista').innerHTML=vs.map(c=>{
+    const urge=necesita(c),nom=nombreDe(c),m=ultimos[c.id];
+    const pills=(urge?'<span class="pill urge">Te necesita</span>':'')+
+      (c.atendido_por==='humano'?'<span class="pill equipo">Equipo</span>':'<span class="pill lomi">Lomi</span>')+
+      (c.canal!=='whatsapp'?'<span class="pill canal">'+esc(c.canal==='instagram'?'Instagram':(c.canal==='facebook'?'Messenger':c.canal))+'</span>':'');
+    return '<button class="item'+(urge?' urge':'')+(c.id===actualId?' sel':'')+'" data-id="'+esc(c.id)+'">'+
+      '<span class="av">'+esc(nom.replace(/^\+/,'').charAt(0).toUpperCase())+'</span>'+
+      '<span class="cuerpo"><span class="l1"><span class="nom">'+esc(nom)+'</span><span class="hora">'+esc(cuando((m&&m.created_at)||c.ultimo_mensaje_at))+'</span></span>'+
+      '<span class="prev" style="display:block">'+esc(previa(m))+'</span><span class="l3">'+pills+'</span></span></button>';
+  }).join('');
+}
+$('lista').addEventListener('click',e=>{const b=e.target.closest('.item');if(b)abrir(b.dataset.id,true);});
+$('buscar').addEventListener('input',e=>{busqueda=e.target.value;pintarLista();});
+$('chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;filtro=b.dataset.f;document.querySelectorAll('#chips .chip').forEach(x=>x.classList.toggle('active',x===b));pintarLista();});
+
+/* ---------- Conversación ---------- */
+function actual(){return convs.find(c=>c.id===actualId)||null;}
+async function abrir(id,conHistoria){
+  if(actualId!==id){$('txt').value='';}
+  actualId=id;firmaHilo='';hilo=[];
+  document.body.classList.add('hilo-abierto');
+  $('nada').style.display='none';$('abierta').style.display='flex';
+  if(conHistoria&&!(history.state&&history.state.c===id))history.pushState({c:id},'','?c='+encodeURIComponent(id));
+  pintarLista();
+  if(!actual()){
+    // Puede ser una conversación vieja que no está entre las más recientes de la lista.
+    const {data}=await sb.from('msj_conversaciones').select('id,canal,id_externo,nombre,estado,atendido_por,motivo_humano,contacto_id,propiedad_actual_id,datos,ultimo_mensaje_at').eq('id',id).maybeSingle();
+    if(!data){toast('No encontré esa conversación.');cerrar();return;}
+    convs.push(data);
+  }
+  $('mensajes').innerHTML='<div class="vacio">Cargando mensajes…</div>';
+  pintarCabecera();
+  await cargarHilo(true);
+}
+function cerrar(){
+  actualId=null;hilo=[];firmaHilo='';
+  document.body.classList.remove('hilo-abierto');
+  $('abierta').style.display='none';$('nada').style.display='';
+  if(location.search)history.replaceState(null,'',location.pathname);
+  pintarLista();
+}
+$('volver').addEventListener('click',()=>{if(history.state&&history.state.c)history.back();else cerrar();});
+window.addEventListener('popstate',e=>{const c=e.state&&e.state.c;if(c)abrir(c,false);else if(actualId)cerrar();});
+
+async function cargarHilo(alFinal){
+  const id=actualId;if(!id)return;
+  const {data,error}=await sb.from('msj_mensajes').select('id,direccion,tipo,contenido,media_url,herramienta_usada,created_at')
+    .eq('conversacion_id',id).order('created_at',{ascending:false}).limit(300);
+  if(id!==actualId)return;
+  if(error){$('mensajes').innerHTML='<div class="error">No se pudieron cargar los mensajes.</div>';return;}
+  hilo=(data||[]).reverse();
+  const c=actual();
+  const firma=hilo.length+'|'+(hilo.length?hilo[hilo.length-1].id:'')+'|'+(c&&c.atendido_por);
+  pintarCabecera();pintarEscribir();
+  if(firma===firmaHilo)return;
+  firmaHilo=firma;
+  const caja=$('mensajes'),abajo=alFinal||caja.scrollHeight-caja.scrollTop-caja.clientHeight<120;
+  pintarMensajes();
+  if(abajo)caja.scrollTop=caja.scrollHeight;
+}
+function pintarCabecera(){
+  const c=actual();if(!c)return;
+  $('hNom').textContent=nombreDe(c);
+  const tel=telBonito(c.id_externo);
+  $('hTel').innerHTML=(c.canal==='whatsapp'&&tel?esc(tel)+' · WhatsApp':esc(c.canal))+(c.contacto_id?' · <a href="contactos.html?id='+encodeURIComponent(c.contacto_id)+'">Ver en Contactos</a>':'');
+  const humano=c.atendido_por==='humano';
+  $('btnTomar').style.display=humano?'none':'';
+  $('btnDevolver').style.display=humano?'':'none';
+  let av='';
+  if(necesita(c)){
+    const resumen=(c.datos&&c.datos.resumen_humano)||'';
+    av='<div class="aviso urge"><b>Te necesita:</b> '+esc(c.motivo_humano?(MOTIVOS[c.motivo_humano]||MOTIVOS.otro):'el cliente está esperando respuesta')+'.'+(resumen?'<br>Resumen de Lomi: '+esc(resumen):'')+'</div>';
+  }else if(!humano){
+    av='<div class="aviso info">Lomi está atendiendo esta conversación. Si escribes, Lomi deja de contestarle a este cliente.</div>';
+  }
+  $('hAviso').innerHTML=av;
+}
+function pintarMensajes(){
+  const c=actual();
+  if(!hilo.length){$('mensajes').innerHTML='<div class="vacio">Todavía no hay mensajes.</div>';return;}
+  let h='',diaAnt='';
+  hilo.forEach(m=>{
+    const d=new Date(m.created_at),dia=d.toDateString();
+    if(dia!==diaAnt){h+='<div class="dia">'+esc(diaTexto(d))+'</div>';diaAnt=dia;}
+    const x=textoDe(m),sal=m.direccion==='salida',eq=esEquipo(m);
+    const img=m.tipo==='imagen'&&/^https:\/\//.test(m.media_url||'')?'<img src="'+esc(m.media_url)+'" alt="Foto" loading="lazy">':'';
+    const quien=sal?(eq?quienEquipo(m):'Lomi'):(c?nombreDe(c):'Cliente');
+    h+='<div class="b'+(sal?' s':'')+(eq?' eq':'')+'">'+img+(x.nota?'<span class="nota">'+esc(x.nota)+'</span>'+(x.t?'\n':''):'')+esc(x.t||(img||x.nota?'':'—'))+
+      '<span class="pie">'+(sal?'<b>'+esc(quien)+'</b> · ':'')+esc(hora(d))+'</span></div>';
+  });
+  $('mensajes').innerHTML=h;
+}
+// La caja de texto solo se habilita si WhatsApp deja escribir texto libre (24 horas).
+function ventana(){
+  const ents=hilo.filter(m=>m.direccion==='entrada');
+  if(!ents.length)return {ok:false};
+  const t=new Date(ents[ents.length-1].created_at).getTime();
+  return {ok:Date.now()-t<VENTANA_MS,hasta:new Date(t+VENTANA_MS)};
+}
+function pintarEscribir(){
+  const c=actual();if(!c)return;
+  let bloqueo='',ayuda='';
+  if(c.canal!=='whatsapp')bloqueo='Por ahora desde la bandeja solo se puede contestar por WhatsApp.';
+  else{
+    const v=ventana();
+    if(!v.ok)bloqueo='Pasaron más de 24 horas desde el último mensaje del cliente. WhatsApp solo deja escribirle con un mensaje aprobado.';
+    else ayuda='Tienes hasta '+(mismoDia(v.hasta,new Date())?'hoy':'mañana')+', '+hora(v.hasta)+', para escribirle. El mensaje le llega a su WhatsApp.';
+  }
+  $('bloqueo').style.display=bloqueo?'':'none';$('bloqueo').textContent=bloqueo;
+  $('ayuda').textContent=ayuda;
+  $('txt').disabled=!!bloqueo||enviando;
+  $('btnEnviar').disabled=!!bloqueo||enviando;
+}
+
+/* ---------- Enviar ---------- */
+async function enviar(){
+  const c=actual(),texto=$('txt').value.trim();
+  if(!c||enviando)return;
+  if(!texto){toast('Escribe el mensaje antes de enviarlo.');$('txt').focus();return;}
+  enviando=true;$('btnEnviar').textContent='Enviando…';pintarEscribir();
+  try{
+    const ses=(await sb.auth.getSession()).data.session;
+    if(!ses){location.href='login.html';return;}
+    const r=await fetch('/api/mensajeria-simulador',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+ses.access_token},body:JSON.stringify({modo:'bandeja_enviar',conversacion_id:c.id,texto:texto})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok||!d.ok){toast(d.mensaje||'No se pudo enviar. Intenta de nuevo.',6000);if(d.codigo==='fuera_de_ventana')firmaHilo='';return;}
+    $('txt').value='';
+    if(d.conversacion)Object.assign(c,d.conversacion);else c.atendido_por='humano';
+    toast(d.aviso||'Enviado',d.aviso?6000:2500);
+  }catch(e){
+    toast('No se pudo enviar. Revisa tu conexión e intenta de nuevo.',6000);
+  }finally{
+    enviando=false;$('btnEnviar').textContent='Enviar';
+    await cargarHilo(true);await cargarLista();pintarEscribir();
+  }
+}
+$('btnEnviar').addEventListener('click',enviar);
+$('txt').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();enviar();}});
+$('txt').addEventListener('input',e=>{const t=e.target;t.style.height='auto';t.style.height=Math.min(t.scrollHeight,180)+'px';});
+
+/* ---------- Tomar / devolver ---------- */
+async function cambiarDuenio(cambios,okTexto){
+  const c=actual();if(!c)return;
+  cambios.updated_at=new Date().toISOString();
+  const {data,error}=await sb.from('msj_conversaciones').update(cambios).eq('id',c.id).select('id');
+  if(error||!data||!data.length){toast('No se pudo cambiar. Vuelve a intentarlo.');return;}
+  Object.assign(c,cambios);toast(okTexto);
+  firmaHilo='';pintarCabecera();pintarLista();await cargarHilo(false);
+}
+$('btnTomar').addEventListener('click',()=>cambiarDuenio({atendido_por:'humano',estado:'humano'},'Listo. Lomi ya no le contesta a este cliente: ahora lo atiendes tú.'));
+$('btnDevolver').addEventListener('click',()=>{
+  const c=actual();if(!c)return;
+  if(!confirm('¿Devolver esta conversación a Lomi? Lomi contestará el próximo mensaje del cliente.'))return;
+  cambiarDuenio({atendido_por:'agente',motivo_humano:null,estado:c.propiedad_actual_id?'informando':'filtrando'},'Listo. Lomi vuelve a contestarle a este cliente.');
+});
+
+/* ---------- Actualización automática ---------- */
+let refrescando=false;
+async function refrescar(){
+  if(document.hidden||refrescando||enviando)return;
+  refrescando=true;
+  try{await cargarLista();if(actualId)await cargarHilo(false);}catch(e){}
+  finally{refrescando=false;}
+}
+
+/* ---------- Topbar (avatar, rol, salir) ---------- */
+(function(){function fmtRol(r){if(!r)return"Usuario";var map={admin:"Administrador",administrador:"Administrador",coordinador:"Coordinador",asesor:"Asesor Inmobiliario",asesor_inmobiliario:"Asesor Inmobiliario",externo:"Externo"};var k=String(r).toLowerCase();return map[k]||(r.charAt(0).toUpperCase()+r.slice(1));}async function fillTop(){try{var s=(await sb.auth.getSession()).data.session;if(!s)return;var email=s.user.email||"";var av=$("topAvatarMini");if(av&&email)av.textContent=email.charAt(0).toUpperCase();var r=await sb.from("perfiles_usuarios").select("nombre_completo,rol_id,roles(nombre)").eq("id",s.user.id).single();var p=r.data;if(p){var nombre=(p.nombre_completo||"").trim();if(nombre){$("topName").textContent=nombre;if(av)av.textContent=nombre.charAt(0).toUpperCase();}var rn=p.roles&&p.roles.nombre?p.roles.nombre:null;$("topRole").textContent=fmtRol(rn);}}catch(e){}}fillTop();var av=$("topAvatarMini"),mn=$("topAvatarMenu");if(av){av.addEventListener("click",function(e){e.stopPropagation();mn.style.display=(mn.style.display==="none")?"block":"none";});document.addEventListener("click",function(){mn.style.display="none";});}var lo=$("topLogoutBtn");if(lo){lo.addEventListener("click",function(e){e.preventDefault();try{Object.keys(localStorage).filter(function(x){return /sb-.*-auth-token/.test(x)}).forEach(function(x){localStorage.removeItem(x);});}catch(_){}location.href="login.html";});}})();
+</script>
+<script src="lomaz-admin-nav.js" defer></script>
+</body>
+</html>
