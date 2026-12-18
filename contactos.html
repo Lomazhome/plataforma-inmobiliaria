@@ -242,7 +242,7 @@ function lhInstalarApp(){var e=window.__lhInstalar;if(!e)return;e.prompt();e.use
 <div class="container">
   <div class="page-head">
     <div><div class="page-title">Contactos (CRM)</div><div class="page-sub">Propietarios, compradores e inquilinos en un solo lugar. Compartido con todo el equipo.</div></div>
-    <button class="btn gold" id="btnNuevoTop" onclick="abrirNuevo()">+ Nuevo contacto</button>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap"><a class="btn" href="seguimiento.html"><i class=lzi data-i=grafica></i> Seguimiento</a><button class="btn gold" id="btnNuevoTop" onclick="abrirNuevo()">+ Nuevo contacto</button></div>
   </div>
   <div id="aviso"></div>
 
@@ -903,7 +903,7 @@ function pintarFicha(){
     '<div class="quick"><button class="btn xs" onclick="agregarNota(\'<i class=lzi data-i=telefono></i> Llamé\',\'llamada\')"><i class=lzi data-i=telefono></i> Llamé</button><button class="btn xs" onclick="agregarNota(\'<i class=lzi data-i=chat></i> Le escribí por WhatsApp\',\'whatsapp\')"><i class=lzi data-i=chat></i> Le escribí</button><button class="btn xs" onclick="agregarNota(\'<i class=lzi data-i=ojo-no></i> No respondió\',\'nota\')"><i class=lzi data-i=ojo-no></i> No respondió</button><button class="btn xs" onclick="agregarNota(\'<i class=lzi data-i=casa></i> Hicimos visita\',\'cita\')"><i class=lzi data-i=casa></i> Visita hecha</button></div>'+
     '<ul class="hist" id="fHist"><li><span class="hint">Cargando…</span></li></ul></div>';
   // Pie
-  h+='<div class="sec" style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn" onclick="citaDesde()"><i class=lzi data-i=calendario></i> Agendar cita</button>'+(activo(c)?'<button class="btn" style="color:#e57373" onclick="abrirEliminar(\''+c.id+'\')"><i class=lzi data-i=papelera></i> Eliminar lead</button>':'')+(yo.admin?'<button class="btn danger" onclick="eliminarContacto()"><i class=lzi data-i=papelera></i> Borrar del todo</button>':'')+'</div>';
+  h+='<div class="sec" style="display:flex;gap:.5rem;flex-wrap:wrap"><a class="btn" href="seguimiento.html?id='+encodeURIComponent(c.id)+'"><i class=lzi data-i=grafica></i> Ver recorrido</a><button class="btn" onclick="citaDesde()"><i class=lzi data-i=calendario></i> Agendar cita</button>'+(activo(c)?'<button class="btn" style="color:#e57373" onclick="abrirEliminar(\''+c.id+'\')"><i class=lzi data-i=papelera></i> Eliminar lead</button>':'')+(yo.admin?'<button class="btn danger" onclick="eliminarContacto()"><i class=lzi data-i=papelera></i> Borrar del todo</button>':'')+'</div>';
   h+='</div>';
   $('ficha').innerHTML=h;$('ficha').scrollTop=0;
   if(curActs.length)pintarHistorial();

@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<link rel="manifest" href="/app/crm.webmanifest">
+<meta name="theme-color" content="#0D1C39">
+<link rel="apple-touch-icon" href="/app/icono-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="LoMaz CRM">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Seguimiento de leads | LoMaz Home</title>
+<meta name="robots" content="noindex">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="lomaz-recorrido.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#0D1B2E;--navy-2:#162540;--gold:#c9a96e;--gold-d:#a07840;--line:rgba(255,255,255,.10);--line-strong:rgba(201,169,110,.35);--txt:#f5f1ea;--txt-soft:#a8a29e;--txt-mute:#6b6660;--serif:'Cormorant Garamond',Georgia,serif;--sans:'Inter',system-ui,-apple-system,sans-serif;--r-sm:8px;--r:12px;
+ --e-activo:#2ec4b6;--e-riesgo:#ffb347;--e-desc:#ff6b6b;--e-perdido:#8a8f98;--e-cerrado:#2ecc71}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:var(--sans);background:var(--navy);color:var(--txt);min-height:100vh;-webkit-font-smoothing:antialiased;padding-bottom:90px}
+a{color:inherit;text-decoration:none}
+button{font-family:var(--sans)}
+.topbar{background:linear-gradient(180deg,#0A1626 0%,#0D1B2E 100%);border-bottom:1px solid var(--line);padding:.9rem 1.75rem;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:50}
+.brand{display:flex;align-items:center;gap:.85rem}
+.brand-svg{width:42px;height:42px;flex-shrink:0}
+.brand-text{font-family:var(--serif);font-size:1.55rem;font-weight:500;letter-spacing:.5px;line-height:1}
+.brand-text .lo{color:var(--gold)}
+.brand-text .ho{color:#fff;font-family:var(--sans);font-size:.78rem;letter-spacing:6px;font-weight:400;display:block;margin-top:2px;text-transform:uppercase}
+.topbar-right{display:flex;align-items:center;gap:1rem}
+.btn-back{background:transparent;border:1px solid var(--line);color:var(--txt-soft);padding:.5rem 1rem;border-radius:var(--r-sm);cursor:pointer;font-size:.8rem;font-weight:500;letter-spacing:.5px;font-family:var(--sans)}
+.btn-back:hover{border-color:var(--gold);color:var(--gold)}
+.container{max-width:1200px;margin:1.5rem auto;padding:0 1.25rem}
+.page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:1.1rem}
+.page-title{font-family:var(--serif);font-size:2.1rem;font-weight:500;color:#fff;line-height:1.05}
+.page-title em{font-style:italic;color:var(--gold)}
+.page-sub{color:var(--txt-soft);font-size:.9rem;margin-top:.35rem;font-weight:300}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.45rem;padding:.75rem 1.2rem;border-radius:10px;font-size:.86rem;font-weight:600;cursor:pointer;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--txt);transition:all .18s;min-height:44px;white-space:nowrap}
+.btn:hover{border-color:var(--gold);color:var(--gold)}
+.btn.gold{background:linear-gradient(135deg,var(--gold),var(--gold-d));color:var(--navy);border:none}
+.btn.sm{padding:.5rem .85rem;font-size:.8rem;min-height:40px;border-radius:9px}
+.hint{font-size:.78rem;color:var(--txt-mute);line-height:1.5}
+.alert{padding:.9rem 1.1rem;border-radius:10px;font-size:.86rem;margin-bottom:1rem;line-height:1.55}
+.alert.err{background:rgba(220,53,69,.10);border:1px solid rgba(220,53,69,.35);color:#ff9b9b}
+.alert.warn{background:rgba(255,179,71,.08);border:1px solid rgba(255,179,71,.3);color:#ffd9a3}
+
+/* Pestañas */
+.tabs{display:flex;gap:.4rem;overflow-x:auto;scrollbar-width:none;margin-bottom:1rem}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:0 0 auto;display:flex;align-items:center;gap:.45rem;padding:.7rem 1.1rem;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--txt-soft);font-size:.88rem;font-weight:600;cursor:pointer;min-height:44px}
+.tab .n{background:rgba(255,255,255,.1);border-radius:999px;padding:.1rem .5rem;font-size:.72rem;color:#fff}
+.tab.active{background:rgba(201,169,110,.16);border-color:var(--gold);color:#fff}
+.tab.active .n{background:var(--gold);color:var(--navy)}
+
+/* Filtros */
+.filtros{background:linear-gradient(180deg,#162540 0%,#0F1E36 100%);border:1px solid var(--line);border-radius:var(--r);padding:.9rem 1rem;margin-bottom:1rem}
+.filtros summary{cursor:pointer;font-weight:600;color:var(--gold);font-size:.9rem;list-style:none;display:flex;justify-content:space-between;align-items:center;min-height:32px}
+.filtros summary::-webkit-details-marker{display:none}
+.filtros summary .mas{color:var(--txt-soft);font-weight:500;font-size:.8rem}
+.fgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:.6rem;margin-top:.8rem}
+.f{display:flex;flex-direction:column;gap:.25rem;min-width:0}
+.f label{font-size:.78rem;color:var(--gold);font-weight:600}
+.f input,.f select{background:rgba(13,27,46,.6);border:1px solid var(--line);border-radius:8px;padding:.6rem .75rem;color:var(--txt);font-size:16px;outline:none;width:100%;min-height:44px;font-family:var(--sans)}
+.f input:focus,.f select:focus{border-color:var(--gold)}
+select option{background:#162540;color:var(--txt)}
+.f.q{grid-column:1/-1}
+.rapidos{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.6rem;align-items:center}
+.mini{padding:.4rem .75rem;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--txt-soft);font-size:.78rem;font-weight:600;cursor:pointer;min-height:36px}
+.mini:hover,.mini.on{border-color:var(--gold);color:#fff}
+.estados{display:flex;gap:.45rem;overflow-x:auto;scrollbar-width:none;padding:.2rem 0 .6rem;margin-bottom:.4rem}
+.estados::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;display:inline-flex;align-items:center;gap:.4rem;padding:.55rem .9rem;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--txt-soft);font-size:.84rem;font-weight:600;cursor:pointer;min-height:42px;white-space:nowrap}
+.chip .dot{width:10px;height:10px;border-radius:50%;background:var(--chip,var(--gold))}
+.chip .n{opacity:.75;font-weight:500}
+.chip.active{border-color:var(--chip,var(--gold));color:#fff;background:color-mix(in srgb,var(--chip,var(--gold)) 22%,transparent)}
+.regla{font-size:.8rem;color:var(--txt-soft);margin:-.2rem 0 1rem;line-height:1.55}
+.regla summary{cursor:pointer;color:var(--gold);font-weight:600;list-style:none}
+.regla summary::-webkit-details-marker{display:none}
+.regla ul{margin:.4rem 0 0 1.1rem}
+.cuenta{font-size:.84rem;color:var(--txt-soft);margin-bottom:.7rem}
+.cuenta b{color:#fff}
+
+/* Tarjetas de leads */
+.lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:.7rem}
+.card{background:linear-gradient(180deg,#162540 0%,#0F1E36 100%);border:1px solid var(--line);border-radius:var(--r);padding:1rem;cursor:pointer;border-left:4px solid var(--est,var(--line));transition:border-color .18s;text-align:left;color:var(--txt);width:100%;font-family:var(--sans)}
+.card:hover{border-color:var(--gold);border-left-color:var(--est)}
+.card .top{display:flex;justify-content:space-between;gap:.6rem;align-items:flex-start}
+.card .nom{font-weight:600;color:#fff;font-size:1rem;line-height:1.25;overflow-wrap:anywhere}
+.card .meta{font-size:.78rem;color:var(--txt-soft);margin-top:.3rem;line-height:1.5}
+.card .meta b{color:#e8d5b0;font-weight:500}
+.card .razon{font-size:.82rem;margin-top:.55rem;line-height:1.45;color:color-mix(in srgb,var(--est) 70%,#fff)}
+.card .pie{display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-top:.7rem}
+.pill{display:inline-flex;align-items:center;gap:.3rem;padding:.2rem .6rem;border-radius:999px;font-size:.76rem;font-weight:700;border:1px solid transparent;white-space:nowrap}
+.pill.est{background:color-mix(in srgb,var(--est) 18%,transparent);color:var(--est);border-color:color-mix(in srgb,var(--est) 45%,transparent)}
+.pill.et{background:color-mix(in srgb,var(--ec) 16%,transparent);color:var(--ec);border-color:color-mix(in srgb,var(--ec) 40%,transparent)}
+.pill.neg{background:rgba(255,255,255,.06);color:var(--txt-soft);border-color:var(--line)}
+.camino{display:flex;gap:3px;align-items:center;flex:1;max-width:190px}
+.camino i{flex:1;height:6px;border-radius:3px;background:rgba(255,255,255,.08)}
+.camino i.si{background:var(--ec)}
+.ver{font-size:.78rem;color:var(--gold);font-weight:600;white-space:nowrap}
+.vacio{text-align:center;padding:2.2rem 1rem;color:var(--txt-mute);font-size:.95rem;line-height:1.6}
+.vacio b{display:block;font-family:var(--serif);font-size:1.5rem;color:var(--txt-soft);font-weight:500;margin-bottom:.3rem}
+
+/* Por inmueble */
+.inm{background:linear-gradient(180deg,#162540 0%,#0F1E36 100%);border:1px solid var(--line);border-radius:var(--r);padding:1rem;margin-bottom:.7rem}
+.inm .t1{display:flex;justify-content:space-between;gap:.8rem;align-items:flex-start;flex-wrap:wrap}
+.inm .tit{font-weight:600;color:#fff;font-size:1rem;overflow-wrap:anywhere}
+.inm .sub{font-size:.78rem;color:var(--txt-soft);margin-top:.25rem;line-height:1.5}
+.inm .num{font-family:var(--serif);font-size:2rem;color:#fff;line-height:1;text-align:right}
+.inm .num small{display:block;font-family:var(--sans);font-size:.72rem;color:var(--gold);font-weight:600}
+.barra{display:flex;height:12px;border-radius:999px;overflow:hidden;background:rgba(255,255,255,.06);margin:.8rem 0 .5rem}
+.barra span{display:block;height:100%;background:var(--ec)}
+.leyenda{display:flex;gap:.35rem .8rem;flex-wrap:wrap;font-size:.76rem;color:var(--txt-soft)}
+.leyenda span{display:inline-flex;align-items:center;gap:.3rem}
+.leyenda i{width:9px;height:9px;border-radius:50%;background:var(--ec);display:inline-block}
+.inm .est3{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.6rem}
+.inm .acts{display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-top:.8rem;flex-wrap:wrap}
+
+/* Panel del recorrido */
+.ov{position:fixed;inset:0;background:rgba(5,10,20,.6);backdrop-filter:blur(3px);z-index:100;display:none}
+.ov.on{display:block}
+.panel{position:fixed;top:0;right:0;bottom:0;width:min(580px,100vw);background:#0F1E36;border-left:1px solid var(--line-strong);z-index:101;transform:translateX(105%);transition:transform .25s ease;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.panel.on{transform:translateX(0)}
+body.panel-abierto #lmz-adm-btn{display:none!important}
+.ph{position:sticky;top:0;background:#0F1E36;border-bottom:1px solid var(--line);padding:.9rem 1.1rem;z-index:2}
+.ph .r1{display:flex;align-items:center;gap:.6rem}
+.ph .back{width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:none;color:#fff;font-size:1.2rem;cursor:pointer;flex-shrink:0}
+.ph .nm{font-family:var(--serif);font-size:1.5rem;color:#fff;font-weight:500;line-height:1.1;flex:1;min-width:0;overflow-wrap:anywhere}
+.ph .r2{display:flex;gap:.45rem;margin-top:.6rem;flex-wrap:wrap}
+.pb{padding:1rem 1.1rem 2rem}
+.sec{margin-bottom:1.3rem}
+.sec h4{font-size:.82rem;color:var(--gold);font-weight:700;margin-bottom:.6rem}
+.veredicto{border:1px solid color-mix(in srgb,var(--est) 45%,transparent);background:color-mix(in srgb,var(--est) 10%,transparent);border-radius:var(--r);padding:.9rem 1rem}
+.veredicto .q{font-size:.78rem;color:var(--txt-soft);font-weight:600}
+.veredicto .a{font-family:var(--serif);font-size:1.5rem;color:var(--est);line-height:1.15;margin-top:.15rem}
+.veredicto .r{font-size:.88rem;color:#e6e0d4;margin-top:.35rem;line-height:1.5}
+.veredicto .x{font-size:.78rem;color:var(--txt-soft);margin-top:.5rem;line-height:1.5}
+.pasos{display:grid;grid-template-columns:repeat(7,1fr);gap:.3rem}
+.paso{text-align:center;font-size:.64rem;color:var(--txt-mute);font-weight:600;line-height:1.15}
+.paso i{display:block;height:8px;border-radius:4px;background:rgba(255,255,255,.08);margin-bottom:.3rem}
+.paso.si i{background:var(--ec)}
+.paso.cur{color:#fff}
+.paso.cur i{box-shadow:0 0 0 2px color-mix(in srgb,var(--ec) 45%,transparent)}
+.sigue li{list-style:none;display:flex;gap:.6rem;padding:.55rem 0;border-bottom:1px solid var(--line);font-size:.86rem;line-height:1.4}
+.sigue .fe{width:78px;flex-shrink:0;color:var(--gold);font-weight:700;font-size:.78rem}
+.sigue .late .fe,.sigue .late .tx{color:#ffb3b3}
+.tl{list-style:none;position:relative;margin-left:.4rem}
+.tl:before{content:"";position:absolute;left:7px;top:6px;bottom:6px;width:2px;background:rgba(255,255,255,.08)}
+.tl li{position:relative;padding:0 0 1rem 1.7rem}
+.tl li:before{content:"";position:absolute;left:1px;top:4px;width:14px;height:14px;border-radius:50%;background:#0F1E36;border:3px solid var(--kc,#6b6660)}
+.tl .cu{font-size:.72rem;color:var(--txt-mute)}
+.tl .cu.sin{font-style:italic}
+.tl .ti{font-size:.9rem;color:#fff;font-weight:600;line-height:1.35;margin-top:.1rem;overflow-wrap:anywhere}
+.tl .de{font-size:.8rem;color:var(--txt-soft);margin-top:.2rem;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere}
+.tl .qu{font-size:.72rem;color:var(--txt-mute);margin-top:.15rem}
+
+@media(max-width:900px){.topbar{padding:.75rem 1rem}.topbar .btn-back{display:none}.container{margin:1rem auto;padding:0 .9rem}.page-title{font-size:1.7rem}.fgrid{grid-template-columns:1fr 1fr}}
+@media(max-width:600px){.lista{grid-template-columns:1fr}.pasos{gap:.2rem}.paso{font-size:.58rem}}
+</style>
+<link rel="stylesheet" href="lomaz-iconos.css"/>
+<link rel="stylesheet" href="lomaz-panel.css"/>
+<script>
+/* App LoMaz CRM: se puede instalar en el celular (pantalla de inicio) */
+if('serviceWorker' in navigator){navigator.serviceWorker.register('/app-sw.js').catch(function(){});}
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__lhInstalar=e;var b=document.getElementById('lhInstalarApp');if(b)b.style.display='';});
+window.addEventListener('appinstalled',function(){var b=document.getElementById('lhInstalarApp');if(b)b.style.display='none';});
+function lhInstalarApp(){var e=window.__lhInstalar;if(!e)return;e.prompt();e.userChoice.finally(function(){window.__lhInstalar=null;var b=document.getElementById('lhInstalarApp');if(b)b.style.display='none';});}
+</script>
+</head>
+<body>
+<div class="topbar">
+<a href="dashboard.html" class="brand">
+<svg class="brand-svg" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" fill="none"><path d="M30 55 L30 85 L70 85 L70 55" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/><path d="M22 58 L50 30 L78 58" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M45 35 L45 22" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/><path d="M44 85 L44 70 L52 70 L52 85" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/><path d="M82 55 Q83 65 84 75 Q85 82 86 88" stroke="#c9a96e" stroke-width="1.2" stroke-linecap="round"/><path d="M84 60 L80 62 M84 65 L88 67 M85 70 L81 72 M85 75 L89 77 M86 80 L82 82" stroke="#c9a96e" stroke-width="1" stroke-linecap="round"/></svg>
+<div class="brand-text"><span class="lo">LoMaz</span><span class="ho">Home</span></div>
+</a>
+<div class="topbar-right"><button id="lhInstalarApp" class="btn-back" style="display:none;border-color:var(--gold);color:var(--gold)" onclick="lhInstalarApp()">Instalar app</button><button class="btn-back" onclick="window.location.href='dashboard.html'">← Inicio</button><div style="position:relative"><div id="topAvatarMini" title="Perfil" style="width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,#c9a96e,#a07840);color:#0D1B2E;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1rem;cursor:pointer;flex-shrink:0;box-shadow:0 2px 8px rgba(201,169,110,.3)">?</div><div id="topAvatarMenu" style="display:none;position:absolute;right:0;top:52px;background:#122036;border:1px solid rgba(201,169,110,.25);border-radius:12px;min-width:210px;box-shadow:0 8px 30px rgba(0,0,0,.45);overflow:hidden;z-index:9999"><div style="padding:.9rem 1.1rem;border-bottom:1px solid rgba(201,169,110,.25)"><div id="topName" style="font-size:.9rem;color:#f5f1ea;font-weight:600;white-space:nowrap">&nbsp;</div><div id="topRole" style="font-size:.8125rem;color:#c9a96e;letter-spacing:0;margin-top:2px">&nbsp;</div></div><a href="perfil-asesor.html" style="display:block;padding:.75rem 1.1rem;color:#e8e8ea;text-decoration:none;font-size:.88rem">Mi Perfil</a><a href="mis-propiedades.html" style="display:block;padding:.75rem 1.1rem;color:#e8e8ea;text-decoration:none;font-size:.88rem;border-top:1px solid rgba(255,255,255,.06)">Mis Propiedades</a><a href="#" id="topLogoutBtn" style="display:block;padding:.75rem 1.1rem;color:#e57373;text-decoration:none;font-size:.88rem;border-top:1px solid rgba(255,255,255,.06)">Cerrar Sesión</a></div></div></div>
+</div>
+
+<div class="container">
+  <div class="page-head">
+    <div><h1 class="page-title">Seguimiento de <em>leads</em></h1><div class="page-sub">En qué va cada lead y cada inmueble, de la llegada al cierre. Solo se mira: los cambios se hacen en Contactos.</div></div>
+    <a class="btn sm" href="contactos.html"><i class=lzi data-i=personas></i> Ir a Contactos</a>
+  </div>
+  <div id="aviso"></div>
+
+  <div class="tabs">
+    <button class="tab active" data-v="leads" onclick="verTab('leads')"><i class=lzi data-i=persona></i> Por lead <span class="n" id="nLeads">0</span></button>
+    <button class="tab" data-v="inmuebles" onclick="verTab('inmuebles')"><i class=lzi data-i=casa></i> Por inmueble <span class="n" id="nInm">0</span></button>
+  </div>
+
+  <details class="filtros" id="cajaFiltros">
+    <summary><span><i class=lzi data-i=buscar></i> Filtros <span id="nFiltros"></span></span><span class="mas">mostrar u ocultar</span></summary>
+    <div class="fgrid">
+      <div class="f q"><label for="fTexto">Buscar</label><input type="search" id="fTexto" placeholder="Nombre o teléfono" autocomplete="off"></div>
+      <div class="f"><label for="fInmueble">Inmueble</label><select id="fInmueble"></select></div>
+      <div class="f"><label for="fAsesor">Asesor</label><select id="fAsesor"></select></div>
+      <div class="f"><label for="fNegocio">Venta o arriendo</label><select id="fNegocio"><option value="">Venta y arriendo</option><option value="venta">Venta</option><option value="arriendo">Arriendo</option></select></div>
+      <div class="f"><label for="fEtapa">Etapa</label><select id="fEtapa"></select></div>
+      <div class="f"><label for="fFuente">De dónde llegó</label><select id="fFuente"></select></div>
+      <div class="f"><label for="fDesde">Llegó desde</label><input type="date" id="fDesde"></div>
+      <div class="f"><label for="fHasta">Llegó hasta</label><input type="date" id="fHasta"></div>
+      <div class="f" style="justify-content:flex-end"><button class="btn sm" type="button" onclick="limpiar()">Quitar filtros</button></div>
+    </div>
+    <div class="rapidos"><span class="hint">Llegada:</span><button class="mini" type="button" data-r="0">Hoy</button><button class="mini" type="button" data-r="7">Últimos 7 días</button><button class="mini" type="button" data-r="30">Últimos 30 días</button><button class="mini" type="button" data-r="">Todas las fechas</button></div>
+  </details>
+
+  <div class="estados" id="estados"></div>
+  <details class="regla">
+    <summary>¿Cómo se sabe si un lead es descartable?</summary>
+    <ul id="reglaTxt"></ul>
+  </details>
+
+  <div id="vLeads"><div class="cuenta" id="cuenta"></div><div class="lista" id="lista"><div class="vacio">Cargando…</div></div></div>
+  <div id="vInmuebles" style="display:none"><div class="cuenta" id="cuentaInm"></div><div id="listaInm"></div></div>
+</div>
+
+<div class="ov" id="ov" onclick="cerrarPanel()"></div>
+<aside class="panel" id="panel" aria-label="Recorrido del lead"></aside>
+
+<script>
+/* ============================================================
+   SEGUIMIENTO DE LEADS · LoMaz Home
+   Lee (sin cambiar nada) contactos, su historial, seguimientos, citas, intereses y
+   conversaciones de WhatsApp, y muestra en qué va cada lead y cada inmueble.
+   Las reglas (recorrido y «¿Descartable?») están en lomaz-recorrido.js.
+   Solo leads desde el 17 dic 2026, igual que Contactos.
+   ============================================================ */
+const K=atob("ZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5LmV5SnBjM01pT2lKemRYQmhZbUZ6WlNJc0luSmxaaUk2SW14dWFXOTFaV0p3ZFhWMWNXTjBjbWQ0YjJsM0lpd2ljbTlzWlNJNkltRnViMjRpTENKcFlYUWlPakUzTnpnd09ETTVOamdzSW1WNGNDSTZNakE1TXpZMU9UazJPSDAuOHctVGNEOEpLa0hRcG55YmFqLUFOei00azRoem5Gb0l3RnJfWmF0cVB0QQ==");
+const U="https://lniouebpuuuqctrgxoiw.supabase.co";
+const sb=supabase.createClient(U,K);
+const R=LomazRecorrido;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+const ETAPA_C={nuevo:'#5b9cff',contactado:'#2ec4b6',cita:'#c9a96e',propuesta:'#e0a458',activo:'#9b7bff',oferta:'#ff9f43',cerrado:'#2ecc71',perdido:'#8a8f98'};
+const EST_C={activo:'var(--e-activo)',en_riesgo:'var(--e-riesgo)',descartable:'var(--e-desc)',perdido:'var(--e-perdido)',cerrado:'var(--e-cerrado)'};
+const EST_CHIP=[['','Todos'],['activo','Activos'],['en_riesgo','En riesgo'],['descartable','Descartables'],['perdido','Perdidos o eliminados'],['cerrado','Cerrados']];
+const VEREDICTO={activo:'Todavía no: está activo',en_riesgo:'Todavía no, pero está en riesgo',descartable:'Sí, se puede descartar',perdido:'Ya está descartado',cerrado:'No: el negocio se cerró'};
+const FUENTES={web:'Página web',whatsapp:'WhatsApp',llamada:'Llamada',referido:'Referido',instagram:'Instagram',facebook:'Facebook',tiktok:'TikTok',portal:'Portal',google:'Google',valla:'Valla / aviso',manual:'Manual',homepage:'Página web',otro:'Otro'};
+const CANALES={formulario_portada:'Formulario de la portada',formulario_contacto:'Página de contacto',ficha_propiedad:'Ficha de un inmueble',diagnostico:'Diagnóstico LO MÁS',formulario_web:'Formulario web',manual:'Registro manual',chat_lomi:'WhatsApp con Lomi',chat_aria:'Chat ARIA de la web',metrocuadrado:'Metrocuadrado',fincaraiz:'Fincaraíz'};
+const K_COLOR={llegada:'#5b9cff',asesor:'#c9a96e',cliente:'#2ec4b6',lomi:'#9cc2ff',traspaso:'#ff9f43',equipo:'#c9a96e',seguimiento:'#c9a96e',omitido:'#6b6660',cita:'#e0a458',etapa:'#9b7bff',nota:'#a8a29e',cierre:'#2ecc71',perdida:'#ff6b6b'};
+const LOTE=80;
+
+let C=[], IDX={}, EV={}, PROPS={}, USERS={}, INTS={}, F={texto:'',inmueble:'',asesor:'',negocio:'',etapa:'',fuente:'',desde:'',hasta:'',estado:''}, vista='leads', abierto=null;
+
+/* ---------- Utilidades ---------- */
+function nombreUsuario(id){return (USERS[id]||'').trim()||'Sin asignar';}
+function fuenteDe(c){return CANALES[c.canal]||FUENTES[c.fuente]||c.fuente||'Sin dato';}
+function propTitulo(id){const p=PROPS[String(id)];return p?(p.titulo||'Inmueble '+p.id)+(p.barrio?' · '+p.barrio:''):(id?'Inmueble '+id:'');}
+function inmueblesDe(c){const s=new Set();if(c.propiedad_id)s.add(String(c.propiedad_id));(INTS[c.id]||[]).forEach(i=>s.add(String(i.propiedad_id)));return [...s];}
+function negocioDe(c){return R.negocioDe(c,PROPS[String(c.propiedad_id)]);}
+const NEG_N={venta:'Venta',arriendo:'Arriendo',ambos:'Venta y arriendo'};
+function hace(iso){if(!iso)return '';const d=Math.floor((Date.now()-new Date(iso).getTime())/86400000);return d<=0?'hoy':d===1?'ayer':'hace '+d+' días';}
+function cuando(iso){if(!iso)return '';const d=new Date(iso);return d.toLocaleDateString('es-CO',{day:'numeric',month:'short',year:d.getFullYear()!==new Date().getFullYear()?'numeric':undefined})+' · '+d.toLocaleTimeString('es-CO',{hour:'numeric',minute:'2-digit'});}
+function ctx(){return {evals:EV,inmueblesDe,negocio:negocioDe,fuente:fuenteDe,buscable:c=>[c.nombre,c.telefono,c.email,propTitulo(c.propiedad_id),c.zona,c.zonas_interes].join(' '),ahora:Date.now()};}
+function hoyYmd(n){return R.ymd(new Date(Date.now()-(n||0)*86400000).toISOString());}
+
+/* ---------- Lectura por lotes (sin una consulta por lead) ---------- */
+async function todas(armar){
+  const res=[];
+  for(let p=0;p<20;p++){const {data,error}=await armar().range(p*1000,p*1000+999);if(error)throw error;res.push(...(data||[]));if(!data||data.length<1000)break;}
+  return res;
+}
+async function porLotes(ids,armar){
+  const lotes=[];for(let i=0;i<ids.length;i+=LOTE)lotes.push(ids.slice(i,i+LOTE));
+  const r=await Promise.all(lotes.map(l=>todas(()=>armar(l))));
+  return [].concat(...r);
+}
+const fallas=[];
+async function seguro(nombre,prom){try{return await prom;}catch(e){fallas.push(nombre);console.error(nombre,e);return [];}}
+
+/* ---------- Arranque ---------- */
+(async()=>{
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session){location.href='login.html';return;}
+  leerFiltros();
+  if(window.matchMedia('(min-width:901px)').matches)$('cajaFiltros').open=true;
+  $('reglaTxt').innerHTML=['<b>Activo</b>: el cliente dio señales hace menos de '+R.DIAS_EN_RIESGO+' días, o tiene algo programado.',
+    '<b>En riesgo</b>: el cliente no da señales hace '+R.DIAS_EN_RIESGO+' días o más. También si nadie le ha escrito.',
+    '<b>Descartable</b>: no da señales hace '+R.DIAS_DESCARTABLE+' días o más, no tiene ningún seguimiento ni acción pendiente y no está en cita, propuesta, en proceso ni oferta.',
+    '<b>Señal del cliente</b>: cuando llegó, cuando le escribe a Lomi por WhatsApp, cuando vuelve a escribir, cuando autoriza sus datos, cuando tiene cita o avanza de etapa. Si te respondió por tu WhatsApp, pásalo de etapa o agenda la cita en Contactos para que cuente.',
+    'Esta página no borra a nadie. Para sacar un lead, ábrelo en Contactos y toca «Eliminar lead».'].map(x=>'<li>'+x+'</li>').join('');
+  await cargar();
+  const id=new URLSearchParams(location.search).get('id');if(id)abrir(id);
+})();
+
+async function cargar(){
+  try{
+    C=await todas(()=>sb.from('contactos').select('id,created_at,nombre,telefono,email,tipo,negocio,etapa,motivo_perdida,cerrado_at,propiedad_id,asesor_id,fuente,canal,mensaje,primer_mensaje,proxima_accion,proxima_fecha,precio_final,consent_at,zona,zonas_interes')
+      .gte('created_at',R.INICIO_CRM).order('created_at',{ascending:false}));
+  }catch(err){$('aviso').innerHTML='<div class="alert err"><b>No se pudieron cargar los leads.</b><br>'+esc(err.message||err)+'</div>';$('lista').innerHTML='';return;}
+  const ids=C.map(c=>c.id);
+  const [acts,segs,citas,ints,convs,users]=await Promise.all([
+    seguro('historial',porLotes(ids,l=>sb.from('contacto_actividades').select('contacto_id,created_at,tipo,texto,usuario_id').in('contacto_id',l).order('created_at'))),
+    seguro('seguimientos',porLotes(ids,l=>sb.from('contacto_seguimientos').select('contacto_id,dia,fecha,hecho,hecho_at,hecho_por,omitido').in('contacto_id',l).order('fecha'))),
+    seguro('citas',porLotes(ids,l=>sb.from('citas').select('id,contacto_id,titulo,tipo,fecha_hora').in('contacto_id',l).order('fecha_hora'))),
+    seguro('inmuebles de interés',porLotes(ids,l=>sb.from('contacto_intereses').select('contacto_id,propiedad_id,estado').in('contacto_id',l))),
+    seguro('conversaciones',porLotes(ids,l=>sb.from('msj_conversaciones').select('id,contacto_id,canal,atendido_por,motivo_humano,ultimo_mensaje_at').in('contacto_id',l))),
+    seguro('asesores',sb.from('perfiles_usuarios').select('id,nombre_completo').then(r=>{if(r.error)throw r.error;return r.data||[];}))
+  ]);
+  const convIds=convs.map(v=>v.id);
+  const msgs=await seguro('mensajes de WhatsApp',porLotes(convIds,l=>sb.from('msj_mensajes').select('conversacion_id,direccion,herramienta_usada,created_at').in('conversacion_id',l).order('created_at')));
+  users.forEach(u=>USERS[u.id]=u.nombre_completo||'');
+  INTS=R.indexar(ints,'contacto_id');
+  IDX={acts:R.indexar(acts,'contacto_id'),segs:R.indexar(segs,'contacto_id'),citas:R.indexar(citas,'contacto_id'),intereses:INTS,convs:R.indexar(convs,'contacto_id'),msgs:R.indexar(msgs,'conversacion_id')};
+  const propIds=[...new Set(C.flatMap(inmueblesDe))].filter(x=>/^\d+$/.test(x));
+  const props=await seguro('inmuebles',porLotes(propIds,l=>sb.from('propiedades').select('id,titulo,barrio,ciudad,estado,precio,tipo_operacion,tipo_negocio,asesor_id').in('id',l)));
+  PROPS={};props.forEach(p=>PROPS[String(p.id)]=p);
+  const ahora=Date.now();EV={};
+  C.forEach(c=>{EV[c.id]=R.evaluar(c,R.datosDe(c,IDX),ahora);});
+  if(fallas.length)$('aviso').innerHTML='<div class="alert warn">No se pudo leer: '+esc(fallas.join(', '))+'. Lo demás se muestra con lo que sí cargó.</div>';
+  llenarSelects();pintar();
+}
+
+/* ---------- Filtros ---------- */
+function opciones(sel,ops,val){$(sel).innerHTML=ops.map(([v,n])=>'<option value="'+esc(v)+'"'+(String(val)===String(v)?' selected':'')+'>'+esc(n)+'</option>').join('');}
+function llenarSelects(){
+  const cuenta=(fn)=>{const m={};C.forEach(c=>[].concat(fn(c)).forEach(k=>{m[k]=(m[k]||0)+1;}));return m;};
+  const pi=cuenta(c=>c.tipo==='propietario'&&!(INTS[c.id]||[]).length?[]:(inmueblesDe(c).length?inmueblesDe(c):['ninguno']));
+  const inm=Object.keys(pi).filter(k=>k!=='ninguno').sort((a,b)=>pi[b]-pi[a]||propTitulo(a).localeCompare(propTitulo(b)));
+  opciones('fInmueble',[['','Todos los inmuebles']].concat(inm.map(k=>[k,propTitulo(k)+' ('+pi[k]+')'])).concat(pi.ninguno?[['ninguno','Sin inmueble ('+pi.ninguno+')']]:[]),F.inmueble);
+  const pa=cuenta(c=>c.asesor_id||'ninguno');
+  opciones('fAsesor',[['','Todos los asesores']].concat(Object.keys(pa).filter(k=>k!=='ninguno').sort((a,b)=>nombreUsuario(a).localeCompare(nombreUsuario(b))).map(k=>[k,nombreUsuario(k)+' ('+pa[k]+')'])).concat(pa.ninguno?[['ninguno','Sin asesor ('+pa.ninguno+')']]:[]),F.asesor);
+  const pe=cuenta(c=>c.etapa);
+  opciones('fEtapa',[['','Todas las etapas']].concat(R.ETAPAS.filter(e=>pe[e.k]).map(e=>[e.k,e.n+' ('+pe[e.k]+')'])),F.etapa);
+  const pf=cuenta(fuenteDe);
+  opciones('fFuente',[['','Todas']].concat(Object.keys(pf).sort((a,b)=>pf[b]-pf[a]).map(k=>[k,k+' ('+pf[k]+')'])),F.fuente);
+  $('fNegocio').value=F.negocio;$('fTexto').value=F.texto;$('fDesde').value=F.desde;$('fHasta').value=F.hasta;
+}
+function leerFiltros(){
+  try{const g=JSON.parse(localStorage.getItem('lhSeguimientoFiltros')||'{}');Object.keys(F).forEach(k=>{if(typeof g[k]==='string')F[k]=g[k];});}catch(e){}
+  const q=new URLSearchParams(location.search);if(q.get('inmueble')){F.inmueble=q.get('inmueble');}
+  if(q.get('vista')==='inmuebles')vista='inmuebles';
+}
+function guardarFiltros(){try{localStorage.setItem('lhSeguimientoFiltros',JSON.stringify(F));}catch(e){}}
+[['fTexto','texto','input'],['fInmueble','inmueble','change'],['fAsesor','asesor','change'],['fNegocio','negocio','change'],['fEtapa','etapa','change'],['fFuente','fuente','change'],['fDesde','desde','change'],['fHasta','hasta','change']]
+  .forEach(([id,k,ev])=>$(id).addEventListener(ev,()=>{F[k]=$(id).value;pintar();}));
+document.querySelectorAll('.rapidos .mini').forEach(b=>b.addEventListener('click',()=>{
+  const r=b.dataset.r;F.desde=r===''?'':hoyYmd(Number(r));F.hasta='';$('fDesde').value=F.desde;$('fHasta').value='';pintar();
+}));
+function limpiar(){Object.keys(F).forEach(k=>F[k]='');llenarSelects();pintar();}
+function verTab(v){vista=v;document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.v===v));pintar();}
+function verInmueble(id){F.inmueble=id;$('fInmueble').value=id;verTab('leads');window.scrollTo({top:0,behavior:'smooth'});}
+
+/* ---------- Pintar ---------- */
+function pintar(){
+  guardarFiltros();
+  const x=ctx();
+  const n=Object.keys(F).filter(k=>F[k]&&k!=='estado').length;
+  $('nFiltros').textContent=n?'· '+n+' puesto'+(n!==1?'s':''):'';
+  document.querySelectorAll('.rapidos .mini').forEach(b=>{const r=b.dataset.r;b.classList.toggle('on',!F.hasta&&(r===''?!F.desde:F.desde===hoyYmd(Number(r))));});
+  const ce=R.conteoEstados(C,F,x);
+  $('estados').innerHTML=EST_CHIP.map(([k,nm])=>'<button class="chip'+(F.estado===k?' active':'')+'" style="--chip:'+(EST_C[k]||'var(--gold)')+'" onclick="F.estado=\''+k+'\';pintar()">'+(k?'<span class="dot"></span>':'')+nm+' <span class="n">'+(k?ce[k]:ce.total)+'</span></button>').join('');
+  const lista=R.filtrar(C,F,x);
+  $('nLeads').textContent=lista.length;
+  const filas=R.porInmueble(C,F,x);
+  $('nInm').textContent=filas.filter(f=>f.id!=='ninguno').length;
+  $('vLeads').style.display=vista==='leads'?'':'none';
+  $('vInmuebles').style.display=vista==='inmuebles'?'':'none';
+  if(vista==='leads')pintarLeads(lista);else pintarInmuebles(filas);
+}
+function camino(c){
+  const alc=R.etapaAlcanzada(c,R.datosDe(c,IDX));const ord=['nuevo','contactado','cita','propuesta','activo','oferta','cerrado'];const i=ord.indexOf(alc);
+  return '<span class="camino" style="--ec:'+(c.etapa==='perdido'?ETAPA_C.perdido:ETAPA_C[alc])+'" title="Hasta dónde llegó">'+ord.map((k,j)=>'<i'+(j<=i?' class="si"':'')+'></i>').join('')+'</span>';
+}
+function pintarLeads(lista){
+  $('cuenta').innerHTML='<b>'+lista.length+'</b> lead'+(lista.length!==1?'s':'')+(F.estado?' · '+esc(R.ESTADOS[F.estado].n.toLowerCase()):'')+(F.inmueble&&F.inmueble!=='ninguno'?' · '+esc(propTitulo(F.inmueble)):'');
+  if(!lista.length){$('lista').innerHTML='<div class="vacio"><b>No hay leads con estos filtros</b>Prueba quitando algún filtro.</div>';return;}
+  $('lista').innerHTML=lista.map(c=>{
+    const e=EV[c.id]||{estado:'activo',razon:''},neg=negocioDe(c);
+    return '<button class="card" style="--est:'+EST_C[e.estado]+'" onclick="abrir(\''+c.id+'\')">'+
+      '<div class="top"><div class="nom">'+esc(c.nombre||'Sin nombre')+'</div><span class="pill est" style="--est:'+EST_C[e.estado]+'">'+esc(R.ESTADOS[e.estado].n)+'</span></div>'+
+      '<div class="meta">'+(c.propiedad_id?'<b>'+esc(propTitulo(c.propiedad_id))+'</b><br>':'')+'Llegó '+esc(hace(c.created_at))+' por '+esc(fuenteDe(c))+' · '+esc(c.asesor_id?nombreUsuario(c.asesor_id):'Sin asesor')+'</div>'+
+      '<div class="meta" style="margin-top:.45rem;display:flex;gap:.35rem;flex-wrap:wrap"><span class="pill et" style="--ec:'+(ETAPA_C[c.etapa]||'#9aa3b2')+'">'+esc(R.etapaNombre(c.etapa))+'</span>'+(neg?'<span class="pill neg">'+esc(NEG_N[neg])+'</span>':'')+'</div>'+
+      '<div class="razon">'+esc(e.razon)+'</div>'+
+      '<div class="pie">'+camino(c)+'<span class="ver">Ver recorrido →</span></div></button>';
+  }).join('');
+}
+function pintarInmuebles(filas){
+  const reales=filas.filter(f=>f.id!=='ninguno');
+  $('cuentaInm').innerHTML='<b>'+reales.length+'</b> inmueble'+(reales.length!==1?'s':'')+' con interesados. Toca «Ver sus leads» para ver el recorrido de cada uno.';
+  if(!filas.length){$('listaInm').innerHTML='<div class="vacio"><b>No hay interesados con estos filtros</b>Prueba quitando algún filtro.</div>';return;}
+  $('listaInm').innerHTML=filas.map(f=>{
+    const p=PROPS[f.id];const neg=R.negocioProp(p);
+    const etapas=R.ETAPAS.filter(e=>f.etapas[e.k]);
+    const aLead=Object.keys(f.asesores).sort((a,b)=>f.asesores[b]-f.asesores[a]).map(a=>nombreUsuario(a)+' ('+f.asesores[a]+')').join(', ');
+    return '<div class="inm"><div class="t1"><div style="min-width:0;flex:1"><div class="tit">'+esc(f.id==='ninguno'?'Sin inmueble':propTitulo(f.id))+'</div>'+
+      '<div class="sub">'+(f.id==='ninguno'?'Leads que todavía no tienen un inmueble asociado.':[neg?NEG_N[neg]:'',p&&p.estado?'Estado: '+p.estado:'',p?'Asesor del inmueble: '+(p.asesor_id?nombreUsuario(p.asesor_id):'sin asignar'):''].filter(Boolean).map(esc).join(' · '))+
+      (aLead?'<br>Leads atendidos por: '+esc(aLead):'')+(f.ultima?'<br>Última actividad: '+esc(hace(f.ultima)):'')+'</div></div>'+
+      '<div class="num">'+f.leads+'<small>lead'+(f.leads!==1?'s':'')+'</small></div></div>'+
+      '<div class="barra">'+etapas.map(e=>'<span style="--ec:'+ETAPA_C[e.k]+';width:'+(f.etapas[e.k]/f.leads*100)+'%" title="'+esc(e.n)+'"></span>').join('')+'</div>'+
+      '<div class="leyenda">'+etapas.map(e=>'<span style="--ec:'+ETAPA_C[e.k]+'"><i></i>'+esc(e.n)+' '+f.etapas[e.k]+'</span>').join('')+'</div>'+
+      '<div class="est3">'+['activo','en_riesgo','descartable','perdido','cerrado'].filter(k=>f.estados[k]).map(k=>'<span class="pill est" style="--est:'+EST_C[k]+'">'+f.estados[k]+' '+esc(R.ESTADOS[k].n.toLowerCase())+'</span>').join('')+'</div>'+
+      '<div class="acts"><span class="hint">'+(f.estados.descartable?f.estados.descartable+' para revisar si se descarta':'')+'</span><button class="btn sm" onclick="verInmueble(\''+esc(f.id)+'\')">Ver sus leads</button></div></div>';
+  }).join('');
+}
+
+/* ---------- Recorrido de un lead ---------- */
+async function abrir(id){
+  const c=C.find(x=>x.id===id);
+  if(!c){$('aviso').innerHTML='<div class="alert warn">Ese lead no está en esta lista (solo se muestran los que llegaron desde el 17 de diciembre de 2026).</div>';return;}
+  abierto=id;
+  $('ov').classList.add('on');$('panel').classList.add('on');document.body.classList.add('panel-abierto');document.body.style.overflow='hidden';
+  const base=R.datosDe(c,IDX);
+  pintarPanel(c,base,true);
+  // Para el detalle se lee el historial completo de este lead (con los datos de cada cambio) y el texto de sus mensajes.
+  const convIds=base.convs.map(v=>v.id);
+  const [ra,rm]=await Promise.all([
+    sb.from('contacto_actividades').select('contacto_id,created_at,tipo,texto,usuario_id,datos').eq('contacto_id',id).order('created_at').limit(500),
+    convIds.length?sb.from('msj_mensajes').select('conversacion_id,direccion,contenido,herramienta_usada,created_at').in('conversacion_id',convIds).order('created_at',{ascending:false}).limit(1000):Promise.resolve({data:[]})
+  ]);
+  if(abierto!==id)return;
+  const d=Object.assign({},base,{acts:ra.error?base.acts:(ra.data||[]),msgs:rm.error?base.msgs:(rm.data||[]).reverse()});
+  pintarPanel(c,d,false);
+}
+function pintarPanel(c,d,cargando){
+  const r=R.recorrido(c,d,{ahora:Date.now(),usuarios:USERS,propTitulo,fuente:fuenteDe});
+  const e=r.evaluacion,col=EST_C[e.estado];
+  const ord=['nuevo','contactado','cita','propuesta','activo','oferta','cerrado'];const ia=ord.indexOf(r.etapa.alcanzada);
+  const conv=d.convs[0];
+  let h='<div class="ph"><div class="r1"><button class="back" onclick="cerrarPanel()" aria-label="Cerrar">←</button><div class="nm">'+esc(c.nombre||'Sin nombre')+'</div></div>'+
+    '<div class="r2"><a class="btn sm" href="contactos.html?id='+encodeURIComponent(c.id)+'"><i class=lzi data-i=persona></i> Abrir en Contactos</a>'+(conv?'<a class="btn sm" href="bandeja.html?c='+encodeURIComponent(conv.id)+'"><i class=lzi data-i=chat></i> Ver en la Bandeja</a>':'')+'</div></div><div class="pb">';
+  h+='<div class="sec"><div class="veredicto" style="--est:'+col+'"><div class="q">¿Es descartable?</div><div class="a">'+esc(VEREDICTO[e.estado])+'</div><div class="r">'+esc(e.razon)+'</div>'+
+    (e.estado==='descartable'?'<div class="x">Si decides sacarlo, ábrelo en Contactos y toca «Eliminar lead». Aquí no se borra nada.</div>':'')+
+    (e.ultimaEquipo?'<div class="x">Último movimiento del equipo: '+esc(hace(e.ultimaEquipo.at))+'.</div>':'')+'</div></div>';
+  h+='<div class="sec"><h4>Etapa: '+esc(r.etapa.nombre)+(c.etapa==='perdido'&&ia>0?' (había llegado a '+esc(R.etapaNombre(r.etapa.alcanzada))+')':'')+'</h4><div class="pasos">'+
+    ord.map((k,j)=>'<div class="paso'+(j<=ia?' si':'')+(c.etapa===k?' cur':'')+'" style="--ec:'+(c.etapa==='perdido'?ETAPA_C.perdido:ETAPA_C[k])+'"><i></i>'+esc(R.etapaNombre(k))+'</div>').join('')+'</div></div>';
+  h+='<div class="sec"><h4>Lo que sigue</h4>'+(r.siguiente.length?'<ul class="sigue">'+r.siguiente.map(s=>'<li class="'+(s.atrasado?'late':'')+'"><span class="fe">'+(s.fecha?esc(R.fechaTxt(s.fecha)):'sin fecha')+(s.atrasado?'<br>atrasado':'')+'</span><span class="tx">'+esc(s.que.charAt(0).toUpperCase()+s.que.slice(1))+'</span></li>').join('')+'</ul>'
+    :'<p class="hint">'+(c.etapa==='cerrado'||c.etapa==='perdido'?'Este lead ya terminó.':'No hay nada programado. Define el siguiente paso en Contactos («¿Qué sigue?»).')+'</p>')+'</div>';
+  h+='<div class="sec"><h4>Recorrido, de la llegada a hoy'+(cargando?' · cargando el detalle…':'')+'</h4><ol class="tl">'+r.eventos.map(ev=>
+    '<li style="--kc:'+(K_COLOR[ev.k]||'#6b6660')+'"><div class="cu'+(ev.at?'':' sin')+'">'+(ev.at?esc(cuando(ev.at)):'sin fecha registrada')+'</div><div class="ti">'+esc(ev.titulo)+'</div>'+(ev.detalle?'<div class="de">'+esc(ev.detalle)+'</div>':'')+(ev.quien?'<div class="qu">'+esc(ev.quien)+'</div>':'')+'</li>').join('')+'</ol>'+
+    '<p class="hint">El recorrido se arma solo con lo que quedó guardado en la plataforma. Lo que no tiene fecha guardada sale «sin fecha registrada».</p></div>';
+  h+='</div>';
+  $('panel').innerHTML=h;
+}
+function cerrarPanel(){abierto=null;$('ov').classList.remove('on');$('panel').classList.remove('on');document.body.classList.remove('panel-abierto');document.body.style.overflow='';}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')cerrarPanel();});
+
+/* ---------- Menú del avatar (igual que Contactos) ---------- */
+(function(){function fmtRol(r){if(!r)return"Usuario";var map={admin:"Administrador",administrador:"Administrador",coordinador:"Coordinador",asesor:"Asesor Inmobiliario",asesor_inmobiliario:"Asesor Inmobiliario",externo:"Externo"};var k=String(r).toLowerCase();return map[k]||(r.charAt(0).toUpperCase()+r.slice(1));}async function fillTop(){try{var s=(await sb.auth.getSession()).data.session;if(!s)return;var email=s.user.email||"";var av=$("topAvatarMini");if(av&&email)av.textContent=email.charAt(0).toUpperCase();var r=await sb.from("perfiles_usuarios").select("nombre_completo,rol_id,roles(nombre)").eq("id",s.user.id).single();var p=r.data;if(p){var nombre=(p.nombre_completo||"").trim();if(nombre){$("topName").textContent=nombre;if(av)av.textContent=nombre.charAt(0).toUpperCase();}var rn=p.roles&&p.roles.nombre?p.roles.nombre:null;$("topRole").textContent=fmtRol(rn);}}catch(e){}}fillTop();var av=$("topAvatarMini"),mn=$("topAvatarMenu");if(av){av.addEventListener("click",function(e){e.stopPropagation();mn.style.display=(mn.style.display==="none")?"block":"none";});document.addEventListener("click",function(){mn.style.display="none";});}var lo=$("topLogoutBtn");if(lo){lo.addEventListener("click",function(e){e.preventDefault();try{Object.keys(localStorage).filter(function(x){return /sb-.*-auth-token/.test(x)}).forEach(function(x){localStorage.removeItem(x);});}catch(_){}location.href="login.html";});}})();
+</script>
+<script src="lomaz-admin-nav.js" defer></script>
+</body>
+</html>
