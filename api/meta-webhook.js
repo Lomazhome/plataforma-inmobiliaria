@@ -64,6 +64,28 @@ function dependenciasReales(){
   };
 }
 
+async function diagnosticoWa(res, entorno){
+  const token = String(entorno.WA_TOKEN || "").trim();
+  const numero = String(entorno.WA_PHONE_NUMBER_ID || "").trim();
+  const waba = "4068906433417191";
+  const g = "https://graph.facebook.com/v21.0/";
+  async function leer(ruta){
+    try{
+      const r = await fetch(g + ruta, { headers: { Authorization: "Bearer " + token } });
+      const j = await r.json();
+      if(j && j.error) return { error: j.error.message, code: j.error.code };
+      return j;
+    }catch(e){ return { error: e && e.message }; }
+  }
+  const tel = await leer(numero + "?fields=display_phone_number,verified_name,name_status,status,platform_type,code_verification_status,webhook_configuration");
+  const apps = await leer(waba + "/subscribed_apps");
+  const lista = ((apps && apps.data) || []).map(function(a){ const d = a.whatsapp_business_api_data || a; return { id: d.id, name: d.name }; });
+  res.statusCode = 200;
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+  res.end(JSON.stringify({ numero: tel, apps_suscritas: apps && apps.error ? apps : lista }));
+}
+
 // Se arma así para que las pruebas puedan pasar dependencias falsas.
 function crearManejador(opciones){
   opciones = opciones || {};
@@ -100,6 +122,8 @@ function crearManejador(opciones){
   return async function manejador(req, res){
     if(req.method === "GET"){
       const q = req.query || Object.fromEntries(new URL(req.url, "http://x").searchParams);
+      // Diagnóstico temporal de la línea nueva: estado del número y apps suscritas (sin datos secretos).
+      if(q.diagnostico === "wa") return diagnosticoWa(res, entorno);
       // Se ignoran espacios o saltos de línea sobrantes al pegar el token en Vercel.
       const esperado = String(entorno.META_VERIFY_TOKEN || "").trim();
       if(q["hub.mode"] === "subscribe" && esperado && String(q["hub.verify_token"] || "").trim() === esperado) return texto(res, 200, String(q["hub.challenge"] || ""));
