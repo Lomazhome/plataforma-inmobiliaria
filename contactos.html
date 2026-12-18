@@ -1,6 +1,11 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
+<link rel="manifest" href="/app/crm.webmanifest">
+<meta name="theme-color" content="#0D1C39">
+<link rel="apple-touch-icon" href="/app/icono-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="LoMaz CRM">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Contactos (CRM) | LoMaz Home</title>
@@ -217,6 +222,13 @@ textarea{resize:vertical;min-height:70px}
 </style>
 <link rel="stylesheet" href="lomaz-iconos.css"/>
 <link rel="stylesheet" href="lomaz-panel.css"/>
+<script>
+/* App LoMaz CRM: se puede instalar en el celular (pantalla de inicio) */
+if('serviceWorker' in navigator){navigator.serviceWorker.register('/app-sw.js').catch(function(){});}
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__lhInstalar=e;var b=document.getElementById('lhInstalarApp');if(b)b.style.display='';});
+window.addEventListener('appinstalled',function(){var b=document.getElementById('lhInstalarApp');if(b)b.style.display='none';});
+function lhInstalarApp(){var e=window.__lhInstalar;if(!e)return;e.prompt();e.userChoice.finally(function(){window.__lhInstalar=null;var b=document.getElementById('lhInstalarApp');if(b)b.style.display='none';});}
+</script>
 </head>
 <body>
 <div class="topbar">
@@ -224,7 +236,7 @@ textarea{resize:vertical;min-height:70px}
 <svg class="brand-svg" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" fill="none"><path d="M30 55 L30 85 L70 85 L70 55" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/><path d="M22 58 L50 30 L78 58" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M45 35 L45 22" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/><path d="M44 85 L44 70 L52 70 L52 85" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/><path d="M82 55 Q83 65 84 75 Q85 82 86 88" stroke="#c9a96e" stroke-width="1.2" stroke-linecap="round"/><path d="M84 60 L80 62 M84 65 L88 67 M85 70 L81 72 M85 75 L89 77 M86 80 L82 82" stroke="#c9a96e" stroke-width="1" stroke-linecap="round"/></svg>
 <div class="brand-text"><span class="lo">LoMaz</span><span class="ho">Home</span></div>
 </a>
-<div class="topbar-right"><button class="btn-back" onclick="window.location.href='dashboard.html'">← Inicio</button><div style="position:relative"><div id="topAvatarMini" title="Perfil" style="width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,#c9a96e,#a07840);color:#0D1B2E;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1rem;cursor:pointer;flex-shrink:0;box-shadow:0 2px 8px rgba(201,169,110,.3)">?</div><div id="topAvatarMenu" style="display:none;position:absolute;right:0;top:52px;background:#122036;border:1px solid rgba(201,169,110,.25);border-radius:12px;min-width:210px;box-shadow:0 8px 30px rgba(0,0,0,.45);overflow:hidden;z-index:9999"><div style="padding:.9rem 1.1rem;border-bottom:1px solid rgba(201,169,110,.25)"><div id="topName" style="font-size:.9rem;color:#f5f1ea;font-weight:600;white-space:nowrap">&nbsp;</div><div id="topRole" style="font-size:.8125rem;color:#c9a96e;letter-spacing:0;margin-top:2px">&nbsp;</div></div><a href="perfil-asesor.html" style="display:block;padding:.75rem 1.1rem;color:#e8e8ea;text-decoration:none;font-size:.88rem">Mi Perfil</a><a href="mis-propiedades.html" style="display:block;padding:.75rem 1.1rem;color:#e8e8ea;text-decoration:none;font-size:.88rem;border-top:1px solid rgba(255,255,255,.06)">Mis Propiedades</a><a href="#" id="topLogoutBtn" style="display:block;padding:.75rem 1.1rem;color:#e57373;text-decoration:none;font-size:.88rem;border-top:1px solid rgba(255,255,255,.06)">Cerrar Sesión</a></div></div></div>
+<div class="topbar-right"><button id="lhInstalarApp" class="btn-back" style="display:none;border-color:var(--gold);color:var(--gold)" onclick="lhInstalarApp()">Instalar app</button><button class="btn-back" onclick="window.location.href='dashboard.html'">← Inicio</button><div style="position:relative"><div id="topAvatarMini" title="Perfil" style="width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,#c9a96e,#a07840);color:#0D1B2E;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1rem;cursor:pointer;flex-shrink:0;box-shadow:0 2px 8px rgba(201,169,110,.3)">?</div><div id="topAvatarMenu" style="display:none;position:absolute;right:0;top:52px;background:#122036;border:1px solid rgba(201,169,110,.25);border-radius:12px;min-width:210px;box-shadow:0 8px 30px rgba(0,0,0,.45);overflow:hidden;z-index:9999"><div style="padding:.9rem 1.1rem;border-bottom:1px solid rgba(201,169,110,.25)"><div id="topName" style="font-size:.9rem;color:#f5f1ea;font-weight:600;white-space:nowrap">&nbsp;</div><div id="topRole" style="font-size:.8125rem;color:#c9a96e;letter-spacing:0;margin-top:2px">&nbsp;</div></div><a href="perfil-asesor.html" style="display:block;padding:.75rem 1.1rem;color:#e8e8ea;text-decoration:none;font-size:.88rem">Mi Perfil</a><a href="mis-propiedades.html" style="display:block;padding:.75rem 1.1rem;color:#e8e8ea;text-decoration:none;font-size:.88rem;border-top:1px solid rgba(255,255,255,.06)">Mis Propiedades</a><a href="#" id="topLogoutBtn" style="display:block;padding:.75rem 1.1rem;color:#e57373;text-decoration:none;font-size:.88rem;border-top:1px solid rgba(255,255,255,.06)">Cerrar Sesión</a></div></div></div>
 </div>
 
 <div class="container">
@@ -309,6 +321,12 @@ textarea{resize:vertical;min-height:70px}
   <div class="modal">
     <h3 id="mNuevoTit">Nuevo contacto</h3>
     <div id="mNuevoAlert"></div>
+    <div id="cajaChatIA" class="panel" style="padding:.8rem .9rem;margin-bottom:.9rem;border:1px dashed var(--line-strong)">
+      <label class="hint" style="display:block;margin-bottom:.35rem;color:var(--gold);font-weight:600;font-size:.8125rem">¿Tienes el chat? Pégalo y la IA llena la ficha</label>
+      <textarea id="nChat" style="min-height:70px" placeholder="Copia la conversación de WhatsApp, Marketplace o el correo del portal y pégala aquí"></textarea>
+      <button type="button" class="btn sm gold" id="nChatBtn" style="margin-top:.5rem" onclick="llenarConIA()">Llenar con IA</button>
+      <span class="hint" id="nChatMsg" style="margin-left:.5rem"></span>
+    </div>
     <label class="hint" style="display:block;margin-bottom:.4rem;color:var(--gold);font-weight:600;font-size:.8125rem;letter-spacing:0;">¿Quién es?</label>
     <div class="bigpick" id="pickTipo">
       <button type="button" data-t="propietario" style="--pc:var(--c-prop)"><span class="e"><i class=lzi data-i=llave></i></span>Propietario</button>
@@ -606,7 +624,7 @@ function pintarHoy(){
     h+='<div class="hoy-sec"><h3><i class=lzi data-i=candado></i> Sin autorización de datos <span class="n">'+t.sinConsent.length+'</span></h3><p class="sub">La ley pide prueba de la autorización (Ley 1581 de 2012). Envíales el enlace. Si ya autorizaron por WhatsApp o de palabra, márcalo; a los propietarios, si ya firmaron la captación.</p>';
     t.sinConsent.slice(0,10).forEach(c=>{const tp=tipoDe(c);
       h+='<div class="todo" style="--tc:'+tp.c+'"><div class="t"><div><div class="name">'+esc(c.nombre)+' <span class="pill tipo" style="--tc:'+tp.c+'">'+tp.n+'</span></div><div class="why">'+(c.consent_enviado_at?'Enlace enviado '+hace(c.consent_enviado_at)+' · aún no responde':'Llegó por '+esc(CANALES[c.canal]||FUENTES[c.fuente]||c.fuente||'')+' sin casilla de autorización')+'</div></div></div>'+
-        '<div class="acts">'+(c.telefono?'<a class="btn wa sm" href="'+waLink(c.telefono,msgAutorizacion(c))+'" target="_blank" onclick="enlaceEnviado(\''+c.id+'\')"><i class=lzi data-i=chat></i> Enviar enlace</a>':'')+botonesConsent(c,'sm')+'<button class="btn sm" onclick="abrirFicha(\''+c.id+'\')">Abrir ficha</button></div></div>';
+        '<div class="acts">'+(c.telefono?'<a class="btn wa sm" href="'+waLink(c.telefono,msgAutorizacion(c))+'" target="_blank" onclick="enlaceEnviado(\''+c.id+'\')"><i class=lzi data-i=chat></i> Enviar formulario</a>':'')+botonesConsent(c,'sm')+'<button class="btn sm" onclick="abrirFicha(\''+c.id+'\')">Abrir ficha</button></div></div>';
     });h+='</div>';
   }
   $('hoyCont').innerHTML=h;
@@ -868,7 +886,7 @@ function pintarFicha(){
 function consentHTML(c){
   if(c.consent_at) return '<div class="consent ok"><i class=lzi data-i=candado></i> Autorización de datos ✓ '+fechaHora(c.consent_at)+' · '+esc(c.consent_version||'')+(c.consent_canal?' · '+esc(c.consent_canal.replace(/_/g,' ')):'')+'</div>';
   return '<div class="consent warn"><i class=lzi data-i=alerta></i> <b>Sin autorización de datos</b> (Ley 1581). '+(c.consent_enviado_at?'Enlace enviado '+hace(c.consent_enviado_at)+'. ':'')+
-    '<div class="quick" style="margin:.5rem 0 0">'+(c.telefono?'<a class="btn wa xs" href="'+waLink(c.telefono,msgAutorizacion(c))+'" target="_blank" onclick="enlaceEnviado(\''+c.id+'\')"><i class=lzi data-i=chat></i> Enviar enlace</a>':'')+
+    '<div class="quick" style="margin:.5rem 0 0">'+(c.telefono?'<a class="btn wa xs" href="'+waLink(c.telefono,msgAutorizacion(c))+'" target="_blank" onclick="enlaceEnviado(\''+c.id+'\')"><i class=lzi data-i=chat></i> Enviar formulario</a>':'')+
     botonesConsent(c,'xs')+'</div></div>';
 }
 // «Ya firmó la captación» solo tiene sentido para propietarios (lead de captación); a inquilinos y compradores no se les capta nada.
@@ -876,8 +894,9 @@ function botonesConsent(c,tam){
   return (c.tipo==='propietario'?'<button class="btn '+tam+'" onclick="registrarConsent(\''+c.id+'\',\'captacion\')">Ya firmó la captación</button>':'')+
     '<button class="btn '+tam+'" onclick="registrarConsent(\''+c.id+'\',\'verbal\')">Ya autorizó</button>';
 }
-function msgAutorizacion(c){return 'Hola, '+primerNombre(c.nombre)+'. Soy '+(primerNombre(yo.nombre)||'el equipo')+' de LoMaz Home. Para poder atender tu solicitud y guardar tus datos de contacto, la ley nos pide tu autorización. Es un clic, aquí: https://www.lomazhome.com/autorizacion.html?c='+c.consent_token+'\n\nGracias.';}
-async function enlaceEnviado(id){await sb.from('contactos').update({consent_enviado_at:new Date().toISOString()}).eq('id',id);await sb.from('contacto_actividades').insert([{contacto_id:id,usuario_id:uid,tipo:'whatsapp',texto:'Envió el enlace de autorización de datos'}]);setTimeout(()=>refrescar(id),800);}
+// Enlace al formulario del cliente: llena sus propios datos y autoriza su tratamiento en una sola página (mis-datos.html)
+function msgAutorizacion(c){return 'Hola, '+primerNombre(c.nombre)+'. Soy '+(primerNombre(yo.nombre)||'el equipo')+' de LoMaz Home. Para atenderte bien, cuéntanos qué buscas en este formulario de un minuto. Al final te pide autorizar el uso de tus datos, como lo exige la ley: https://www.lomazhome.com/mis-datos.html?c='+c.consent_token+'\n\nGracias.';}
+async function enlaceEnviado(id){await sb.from('contactos').update({consent_enviado_at:new Date().toISOString()}).eq('id',id);await sb.from('contacto_actividades').insert([{contacto_id:id,usuario_id:uid,tipo:'whatsapp',texto:'Envió el formulario de datos y autorización'}]);setTimeout(()=>refrescar(id),800);}
 async function registrarConsent(id,canal){
   if(!confirm(canal==='captacion'?'¿Confirmas que esta persona ya aceptó la autorización en el formulario de captación?':'¿Confirmas que esta persona ya autorizó el tratamiento de sus datos (por WhatsApp o de palabra)? Se registra con tu usuario y la fecha de hoy.'))return;
   const {error}=await sb.from('contactos').update({consent_at:new Date().toISOString(),consent_version:CONSENT_VERSION,consent_canal:canal,consent_pagina:'contactos.html'}).eq('id',id);
@@ -991,15 +1010,43 @@ function abrirModal(id){$(id).classList.add('on');}
 function cerrarModal(id){$(id).classList.remove('on');}
 function abrirNuevo(){
   editId=null;$('mNuevoTit').textContent='Nuevo contacto';$('mNuevoAlert').innerHTML='';
-  ['nNombre','nTel','nEmail','nZona','nNota'].forEach(i=>$(i).value='');$('nFuente').value='whatsapp';
+  ['nNombre','nTel','nEmail','nZona','nNota','nChat'].forEach(i=>$(i).value='');$('nFuente').value='whatsapp';fichaIA=null;$('nChatMsg').textContent='';$('cajaChatIA').style.display='';
   tipoNuevo='propietario';document.querySelectorAll('#pickTipo button').forEach(x=>x.classList.toggle('on',x.dataset.t==='propietario'));$('nNegocio').value='venta';
   $('nGuardar').textContent='Guardar contacto';abrirModal('mNuevo');setTimeout(()=>$('nNombre').focus(),100);
 }
 function editarBasico(){
-  if(!cur)return;editId=cur.id;$('mNuevoTit').textContent='Editar datos básicos';$('mNuevoAlert').innerHTML='';
+  if(!cur)return;editId=cur.id;$('mNuevoTit').textContent='Editar datos básicos';$('mNuevoAlert').innerHTML='';fichaIA=null;$('cajaChatIA').style.display='none';
   $('nNombre').value=cur.nombre||'';$('nTel').value=cur.telefono||'';$('nEmail').value=cur.email||'';$('nZona').value=cur.zona||cur.zonas_interes||'';$('nNota').value='';$('nFuente').value=cur.fuente||'otro';$('nNegocio').value=cur.negocio||'venta';
   tipoNuevo=cur.tipo;document.querySelectorAll('#pickTipo button').forEach(x=>x.classList.toggle('on',x.dataset.t===cur.tipo));
   $('nGuardar').textContent='Guardar cambios';abrirModal('mNuevo');
+}
+let fichaIA=null;
+// Pega el chat y la IA (api/ficha-desde-chat) devuelve los datos; el asesor los revisa antes de guardar.
+async function llenarConIA(){
+  const texto=$('nChat').value.trim();if(texto.length<10){toast('Pega primero la conversación');return;}
+  const b=$('nChatBtn'),m=$('nChatMsg');b.disabled=true;m.textContent='Leyendo el chat…';
+  try{
+    const ses=(await sb.auth.getSession()).data.session;
+    const r=await fetch('/api/ficha-desde-chat',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(ses?ses.access_token:'')},body:JSON.stringify({texto})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok||!d.ok)throw new Error(d.mensaje||('Error '+r.status));
+    const f=d.ficha;fichaIA=f;
+    if(f.nombre)$('nNombre').value=f.nombre;
+    if(f.telefono)$('nTel').value=tel10(f.telefono);
+    if(f.email)$('nEmail').value=f.email;
+    if(f.tipo&&f.tipo!=='otro'){const bt=document.querySelector('#pickTipo button[data-t="'+f.tipo+'"]');if(bt)bt.click();}
+    if(f.negocio)$('nNegocio').value=f.negocio;
+    const fu={metrocuadrado:'portal',fincaraiz:'portal',marketplace:'facebook',web:'google',aviso:'valla'}[f.fuente]||f.fuente;
+    if(fu&&[...$('nFuente').options].some(o=>o.value===fu))$('nFuente').value=fu;
+    if(f.zona)$('nZona').value=f.zona;
+    const cod=(f.codigo_inmueble||'').match(/^LH-?(\d+)$/i);
+    if(cod&&P.some(p=>String(p.id)===cod[1]))f.propiedad_id=cod[1];
+    const extra=[f.tipo_inmueble,f.habitaciones?f.habitaciones+' hab.':'',f.valor?'$'+Number(f.valor).toLocaleString('es-CO'):''].filter(Boolean).join(' · ');
+    $('nNota').value=[f.resumen,extra,f.siguiente_paso?'Siguiente paso: '+f.siguiente_paso:''].filter(Boolean).join('\n');
+    m.textContent='Listo. Revisa los datos y guarda.';
+    $('mNuevoAlert').innerHTML=f.es_otra_inmobiliaria?'<div class="alert err">Parece de otra inmobiliaria o un agente. Si no les interesa, no lo guardes.</div>':'';
+  }catch(e){m.textContent='No se pudo: '+e.message;}
+  b.disabled=false;
 }
 async function guardarNuevo(){
   const nombre=$('nNombre').value.trim(),tel=tel10($('nTel').value);
@@ -1012,7 +1059,16 @@ async function guardarNuevo(){
   if(tipoNuevo==='propietario')base.zona=$('nZona').value.trim()||null;else base.zonas_interes=$('nZona').value.trim()||null;
   let error,nuevoId=null;
   if(editId){({error}=await sb.from('contactos').update(base).eq('id',editId));nuevoId=editId;}
-  else{base.canal='manual';base.asesor_id=uid;base.mensaje=$('nNota').value.trim()||null;const r=await sb.from('contactos').insert([base]).select();error=r.error;if(r.data&&r.data[0])nuevoId=r.data[0].id;}
+  else{
+    if(fichaIA){ // datos que la IA sacó del chat pegado (el asesor ya los vio en el formulario)
+      const f=fichaIA,prop=tipoNuevo==='propietario';
+      if(f.tipo_inmueble){if(prop)base.tipo_inmueble=f.tipo_inmueble;else base.tipo_inmueble_interes=f.tipo_inmueble;}
+      if(f.valor){if(prop)base.precio_esperado=f.valor;else base.presupuesto_max=f.valor;}
+      if(f.habitaciones){if(prop)base.habitaciones=f.habitaciones;else base.habitaciones_min=f.habitaciones;}
+      if(f.siguiente_paso){base.proxima_accion=f.siguiente_paso.slice(0,160);base.proxima_fecha=hoyISO();}
+      if(f.propiedad_id)base.propiedad_id=String(f.propiedad_id);
+    }
+    base.canal='manual';base.asesor_id=uid;base.mensaje=$('nNota').value.trim()||null;const r=await sb.from('contactos').insert([base]).select();error=r.error;if(r.data&&r.data[0])nuevoId=r.data[0].id;}
   b.disabled=false;
   if(error){$('mNuevoAlert').innerHTML='<div class="alert err">'+esc(error.message)+'</div>';return;}
   cerrarModal('mNuevo');toast(editId?'Guardado':'Contacto creado');

@@ -12,6 +12,9 @@
     },
     "api/mensajeria-simulador.js": {
       "maxDuration": 60
+    },
+    "api/ficha-desde-chat.js": {
+      "maxDuration": 30
     }
   },
   "redirects": [

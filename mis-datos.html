@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tus datos · LoMaz Home</title>
+<meta name="robots" content="noindex">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="lomaz-contacto.js"></script>
+<style>
+:root{--ink:#1c1917;--cream:#faf9f6;--gold:#c9a96e;--gold-d:#a07840;--s200:#e7e2d8;--s500:#6b665e}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:Inter,system-ui,sans-serif;background:var(--cream);color:var(--ink);min-height:100vh;display:flex;justify-content:center;padding:20px;line-height:1.5}
+.card{background:#fff;border:1px solid var(--s200);max-width:560px;width:100%;padding:28px 22px;box-shadow:0 30px 60px -30px rgba(28,25,23,.25);align-self:flex-start}
+.logo{font-family:'Cormorant Garamond',serif;font-size:1.5rem;margin-bottom:16px}.logo span{color:var(--gold-d);font-style:italic}
+h1{font-family:'Cormorant Garamond',serif;font-weight:500;font-size:1.85rem;line-height:1.1;margin-bottom:8px}
+p.lead{color:var(--s500);font-size:.92rem;margin-bottom:18px}
+label.t{display:block;font-size:.8rem;font-weight:600;margin:14px 0 6px}
+label.t small{font-weight:400;color:var(--s500)}
+input.i,select.i,textarea.i{width:100%;padding:12px 13px;border:1px solid var(--s200);border-radius:10px;font:inherit;font-size:16px;background:#fff;color:var(--ink)}
+textarea.i{min-height:74px;resize:vertical}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{flex:1 1 45%;padding:12px 10px;border:1px solid var(--s200);border-radius:10px;background:#fff;font:inherit;font-size:.92rem;cursor:pointer;color:var(--ink)}
+.chips button.on{border-color:var(--gold-d);background:#f6efe2;font-weight:600}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn{display:flex;align-items:center;justify-content:center;width:100%;padding:15px;background:var(--ink);color:var(--cream);border:none;border-radius:10px;font:600 .8rem Inter,sans-serif;letter-spacing:.12em;text-transform:uppercase;cursor:pointer;min-height:52px;margin-top:20px}
+.btn:disabled{opacity:.5}
+#box{margin-top:18px}
+.ok{text-align:center;padding:10px 0}.ok .big{font-size:3rem;line-height:1;margin-bottom:8px}.ok p{color:var(--s500)}
+small.pie{display:block;color:var(--s500);font-size:.72rem;margin-top:14px}
+a{color:var(--gold-d)}
+.oculto{display:none}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="logo">Lo<span>Maz</span> Home</div>
+  <form id="form" onsubmit="enviar(event)" class="oculto">
+    <h1>Hola<span id="nom"></span>, cuéntanos qué buscas.</h1>
+    <p class="lead">Así te enviamos solo lo que de verdad te sirve. Toma un minuto. Al final te pedimos autorizar el uso de tus datos, como lo exige la ley.</p>
+
+    <label class="t">¿Qué quieres hacer?</label>
+    <div class="chips" id="quiere">
+      <button type="button" data-tipo="comprador" data-negocio="venta">Comprar</button>
+      <button type="button" data-tipo="inquilino" data-negocio="arriendo">Tomar en arriendo</button>
+      <button type="button" data-tipo="propietario" data-negocio="venta">Vender mi inmueble</button>
+      <button type="button" data-tipo="propietario" data-negocio="arriendo">Arrendar mi inmueble</button>
+    </div>
+
+    <label class="t">Nombre completo</label>
+    <input class="i" id="fNombre" autocomplete="name" maxlength="120">
+    <div class="row">
+      <div><label class="t">Celular</label><input class="i" id="fTel" inputmode="tel" autocomplete="tel" maxlength="20"></div>
+      <div><label class="t">Correo <small>(opcional)</small></label><input class="i" id="fEmail" type="email" autocomplete="email" maxlength="160"></div>
+    </div>
+
+    <div class="row">
+      <div><label class="t">Tipo de inmueble</label>
+        <select class="i" id="fTipoInm"><option value="">Elige…</option><option>Apartamento</option><option>Apartaestudio</option><option>Casa</option><option>Local</option><option>Oficina</option><option>Bodega</option><option>Lote</option><option>Finca</option><option>Consultorio</option></select></div>
+      <div><label class="t">Habitaciones</label><input class="i" id="fHab" inputmode="numeric" maxlength="2" placeholder="Ej: 3"></div>
+    </div>
+    <label class="t" id="lZona">Barrio o zona</label>
+    <input class="i" id="fZona" maxlength="160" placeholder="Ej: Suba, Colina Campestre">
+    <label class="t" id="lValor">Presupuesto</label>
+    <input class="i" id="fValor" inputmode="numeric" maxlength="20" placeholder="Ej: 2.500.000">
+    <div class="oculto" id="cajaM2"><label class="t">Área en m² <small>(aproximada)</small></label><input class="i" id="fM2" inputmode="decimal" maxlength="8"></div>
+    <label class="t" id="lCuando">¿Para cuándo lo necesitas?</label>
+    <input class="i" id="fCuando" maxlength="80" placeholder="Ej: enero, en 3 meses, ya mismo">
+    <label class="t">¿Algo más que debamos saber? <small>(opcional)</small></label>
+    <textarea class="i" id="fCom" maxlength="600" placeholder="Ej: tengo mascota, necesito parqueadero, cerca de un colegio…"></textarea>
+
+    <div id="box"></div>
+    <button class="btn" id="btn" type="submit">Enviar mis datos</button>
+    <small class="pie">Versión <span id="ver"></span>. Puedes revocar la autorización cuando quieras escribiendo a lomazhome@gmail.com. <a href="politica-de-datos.html" target="_blank" rel="noopener">Ver la política completa</a>.</small>
+  </form>
+  <div id="cargando" class="ok"><p>Cargando…</p></div>
+  <div id="ok" class="ok oculto"><div class="big">✓</div><h1>¡Gracias<span id="nomOk"></span>!</h1><p>Recibimos tus datos y tu autorización. Tu asesor de LoMaz Home te escribe por WhatsApp.</p></div>
+  <div id="bad" class="ok oculto"><div class="big">⚠</div><h1>Este enlace no es válido</h1><p>Pídele a tu asesor de LoMaz Home que te lo envíe de nuevo.</p></div>
+</div>
+<script>
+const db=supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+const token=new URLSearchParams(location.search).get('c')||'';
+const $=id=>document.getElementById(id);
+let elegido=null;
+$('ver').textContent=LH_CONSENT_VERSION;
+lhCasillaConsent('box');
+function mostrar(id){['form','cargando','ok','bad'].forEach(x=>$(x).classList.toggle('oculto',x!==id));}
+function ajustar(){
+  const prop=elegido&&elegido.tipo==='propietario', arr=elegido&&elegido.negocio==='arriendo';
+  $('lZona').textContent=prop?'Barrio o dirección aproximada del inmueble':'Barrios o zonas que te interesan';
+  $('lValor').textContent=prop?(arr?'¿En cuánto esperas arrendarlo? (al mes)':'¿En cuánto esperas venderlo?'):(arr?'Presupuesto de arriendo al mes':'Presupuesto de compra');
+  $('lCuando').textContent=prop?(arr?'¿Para cuándo quieres arrendarlo?':'¿Para cuándo quieres venderlo?'):'¿Para cuándo lo necesitas?';
+  $('cajaM2').classList.toggle('oculto',!prop);
+}
+document.querySelectorAll('#quiere button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#quiere button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+  elegido={tipo:b.dataset.tipo,negocio:b.dataset.negocio};ajustar();
+});
+// El valor se ve con puntos de miles mientras se escribe
+$('fValor').addEventListener('input',e=>{const d=e.target.value.replace(/\D/g,'');e.target.value=d?Number(d).toLocaleString('es-CO'):'';});
+(async()=>{
+  if(token.length<12){mostrar('bad');return;}
+  try{
+    const {data,error}=await db.rpc('lh_cliente_datos_inicio',{p_token:token});
+    if(error||!data||!data.valido){mostrar('bad');return;}
+    if(data.nombre)$('nom').textContent=', '+data.nombre;
+    const b=[...document.querySelectorAll('#quiere button')].find(x=>x.dataset.tipo===data.tipo&&(!data.negocio||x.dataset.negocio===data.negocio||data.negocio==='ambos'));
+    if(b)b.click();
+    mostrar('form');
+  }catch(e){mostrar('bad');}
+})();
+async function enviar(ev){
+  ev.preventDefault();
+  if(!elegido){alert('Elige qué quieres hacer.');return;}
+  if(!lhConsentOk($('form'))){alert('Marca la casilla para autorizar el uso de tus datos.');return;}
+  const b=$('btn');b.disabled=true;b.textContent='Enviando…';
+  const datos={autoriza:true,tipo:elegido.tipo,negocio:elegido.negocio,nombre:$('fNombre').value,telefono:$('fTel').value,email:$('fEmail').value,
+    tipo_inmueble:$('fTipoInm').value,habitaciones:$('fHab').value,zona:$('fZona').value,valor:$('fValor').value,m2:$('fM2').value,cuando:$('fCuando').value,comentario:$('fCom').value};
+  try{
+    const {data,error}=await db.rpc('lh_cliente_guardar_datos',{p_token:token,p_datos:datos,p_version:LH_CONSENT_VERSION,p_pagina:location.pathname});
+    if(error||!data||!data.ok)throw error||new Error('no');
+    if(data.nombre)$('nomOk').textContent=', '+data.nombre;
+    mostrar('ok');window.scrollTo(0,0);
+  }catch(e){b.disabled=false;b.textContent='Enviar mis datos';alert('No se pudo enviar. Intenta de nuevo o escríbenos por WhatsApp.');}
+}
+</script>
+</body>
+</html>
