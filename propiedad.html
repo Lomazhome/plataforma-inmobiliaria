@@ -195,6 +195,27 @@ nav.top .links{letter-spacing:0;font-size:.9375rem;font-weight:500}
       amenHtml+ mapHtml+
     '</div>'+sideHtml+'</div>';
   if(__visitante && window.lhFormularioInteres) lhFormularioInteres(document.getElementById('lhInteres'),{db:SB,propiedad:p,asesor:asrId?asrName:'',precio:fmtPrice(p.precio)});
+  /* Cómo agendar visitas de este inmueble: nota del equipo (llaves, propietario, horas autorizadas). Solo el equipo.
+     Se guarda aparte (tabla propiedad_agenda) porque la ficha del inmueble es pública. La usan el panel de Contactos
+     y la rutina de leads para escribir el primer mensaje: sin esta nota, se pregunta «¿entre semana o fin de semana?». */
+  if(!__visitante){
+    var contA=document.querySelector('.layout .content');
+    if(contA){
+      var secA=document.createElement('div'); secA.className='sec'; secA.id='lhAgenda';
+      secA.innerHTML='<h2>Cómo agendar visitas</h2><div class="rule"></div><p class="desc" style="margin-bottom:12px">Escribe aquí lo que cambia en este inmueble: si hay llaves, si hay que coordinar con el propietario, o qué días y horas se pueden ofrecer. Si no escribes nada, el primer mensaje a cada interesado solo pregunta si puede entre semana o el fin de semana. Solo lo ve el equipo.</p><textarea id="lhAgendaTxt" rows="3" maxlength="600" placeholder="Ejemplo: hay llaves; se puede ofrecer hoy 3:00 p. m. o sábado al mediodía. O: sin llaves, coordinar la hora con el propietario." style="width:100%;box-sizing:border-box;background:#0f1c30;border:1px solid var(--line);border-radius:12px;color:#e8edf5;padding:12px 14px;font:inherit;font-size:14.5px;line-height:1.5;resize:vertical"></textarea><div style="display:flex;gap:12px;align-items:center;margin-top:10px;flex-wrap:wrap"><button type="button" class="btn btn-gold" id="lhAgendaBtn" style="width:auto;padding:11px 20px">Guardar</button><span id="lhAgendaMsg" style="font-size:13px;color:#9fb0c8"></span></div>';
+      contA.appendChild(secA);
+      var txtA=document.getElementById('lhAgendaTxt'), btnA=document.getElementById('lhAgendaBtn'), msgA=document.getElementById('lhAgendaMsg');
+      SB.from('propiedad_agenda').select('agenda_visitas,updated_at').eq('propiedad_id',ID).maybeSingle().then(function(r){
+        if(r&&r.data){ txtA.value=r.data.agenda_visitas||''; if(r.data.updated_at) msgA.textContent='Última edición: '+new Date(r.data.updated_at).toLocaleDateString('es-CO',{day:'numeric',month:'short'}); }
+      });
+      btnA.onclick=async function(){
+        btnA.disabled=true; msgA.textContent='Guardando…';
+        var r=await SB.rpc('lh_guardar_agenda_visitas',{p_propiedad_id:Number(ID),p_texto:txtA.value.trim()});
+        btnA.disabled=false;
+        msgA.textContent=(r&&r.error)?('No se pudo guardar: '+(r.error.message||'error')):'Guardado ✓';
+      };
+    }
+  }
   /* Guion de Reel del inmueble: solo lo ve el equipo con la sesión iniciada */
   if(!__visitante && window.LomazGuionReel){
     var GR=window.LomazGuionReel, RK='lh_reel_'+ID, reelDatos=null;

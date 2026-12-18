@@ -346,6 +346,22 @@ textarea{resize:vertical;min-height:70px}
   </div>
 </div>
 
+<!-- MODAL ELIMINAR LEAD -->
+<div class="modal-ov" id="mEliminar">
+  <div class="modal">
+    <h3>Eliminar lead</h3>
+    <p class="hint" style="margin-bottom:.8rem"><b id="eNombre"></b> sale de la bandeja y de los seguimientos. Su historial queda guardado en «Perdido» por si lo necesitan.</p>
+    <div class="bigpick" id="pickElim" style="grid-template-columns:1fr 1fr">
+      <button type="button" data-m="otra inmobiliaria o agente" style="--pc:#e57373"><span class="e"><i class=lzi data-i=edificio></i></span>Otra inmobiliaria o agente</button>
+      <button type="button" data-m="no nos interesa" style="--pc:#e57373"><span class="e"><i class=lzi data-i=ojo-no></i></span>No nos interesa</button>
+      <button type="button" data-m="datos falsos o spam" style="--pc:#e57373"><span class="e"><i class=lzi data-i=error></i></span>Datos falsos o spam</button>
+      <button type="button" data-m="repetido" style="--pc:#e57373"><span class="e"><i class=lzi data-i=nota></i></span>Repetido</button>
+    </div>
+    <div class="field"><label>Detalle (opcional)</label><input type="text" id="eNota" placeholder="Ej: correo de una inmobiliaria"></div>
+    <div class="btns"><button class="btn" onclick="cerrarModal('mEliminar')">Cancelar</button><button class="btn danger" onclick="confirmarEliminar()">Eliminar lead</button></div>
+  </div>
+</div>
+
 <!-- MODAL CERRADO -->
 <div class="modal-ov" id="mCerrado">
   <div class="modal">
@@ -399,6 +415,9 @@ const CONSENT_VERSION='v3-2026-11-07', POLITICA_URL='https://www.lomazhome.com/p
 const CANALES={formulario_portada:'formulario de la portada',formulario_contacto:'página de contacto',ficha_propiedad:'ficha de un inmueble',diagnostico:'Diagnóstico LO MÁS',formulario_web:'formulario web',manual:'registro manual',chat_lomi:'chat con Lomi',chat_aria:'chat ARIA de la web',metrocuadrado:'Metrocuadrado',fincaraiz:'Fincaraíz'};
 
 /* ---------- Estado ---------- */
+// Contactos que se muestran: desde el 17 dic 2026, cuando arrancó la bandeja (pedido de Salomón, 18 dic).
+const INICIO_CRM='2026-12-17T05:00:00Z';
+let CALL=[], VER_ANT=false, AGENDA={};
 let uid=null, yo={nombre:'',admin:false}, C=[], S=[], Z=[], P=[], USERS={}, cur=null, curActs=[], filtroTipo='', filtroEtapa='activos', agSel=null;
 
 /* ---------- Utilidades ---------- */
@@ -423,12 +442,17 @@ function tipoDe(c){return TIPOS[c.tipo]||TIPOS.otro;}
 function etapaDe(c){return ETAPAS[ETAPA_IDX[c.etapa]]||ETAPAS[0];}
 function propTitulo(id){if(!id)return '';const p=P.find(x=>String(x.id)===String(id));return p?(p.titulo||'Inmueble')+(p.barrio?' · '+p.barrio:''):'';}
 function activo(c){return c.etapa!=='cerrado'&&c.etapa!=='perdido';}
+// «Eliminar lead»: queda como perdido con motivo «Descartado: …» (no cuenta en el embudo).
+function descartado(c){return c.etapa==='perdido'&&/^Descartado/.test(c.motivo_perdida||'');}
+function desdeInicio(c){return (c.created_at||'')>=INICIO_CRM;}
+function buscar(id){return C.find(c=>c.id===id)||CALL.find(c=>c.id===id);}
+function agendaDe(c){return c&&c.propiedad_id?(AGENDA[String(c.propiedad_id)]||''):'';}
 function segsDe(id){return S.filter(s=>s.contacto_id===id);}
 function segPendientes(id){return segsDe(id).filter(s=>!s.hecho&&!s.omitido);}
 
 /* ---------- Mensajes de la secuencia de seguimiento (días 0…90) ---------- */
 function msgSeguimiento(c,dia){
-  if(dia===0&&c.primer_mensaje)return c.primer_mensaje; // lead de portal: mensaje con su inmueble y dos horas de visita
+  if(dia===0&&c.primer_mensaje)return c.primer_mensaje; // lead de portal: mensaje que dejó la rutina de leads (saludo, video y entre semana o fin de semana)
   const n=primerNombre(c.nombre)||'';const a=primerNombre(yo.nombre)||'el equipo';const z=c.zona||c.zonas_interes||'tu zona';
   if(c.tipo==='propietario'){
     const inm=c.tipo_inmueble?c.tipo_inmueble.toLowerCase():'inmueble';
@@ -445,6 +469,15 @@ function msgSeguimiento(c,dia){
   }
   const verbo=c.tipo==='inquilino'?'tomar en arriendo':'comprar';
   const vid=videoDe(c);
+  // Interesado en un inmueble concreto: saludo + video + «¿entre semana o fin de semana?». Sin proponer día ni hora
+  // (cada inmueble tiene sus condiciones: llaves, propietario). La nota «Para agendar» del inmueble dice si se puede.
+  const pr=c.propiedad_id&&P.find(x=>String(x.id)===String(c.propiedad_id));
+  if(dia===0&&pr){
+    const lugar=pr.barrio?(' en '+pr.barrio):'';
+    return `Hola, ${n}. Te escribe ${a} de LoMaz Home. Gracias por tu interés en el inmueble${lugar}.`+
+      (vid?`\n\nAquí puedes ver el video: ${vid}`:'')+
+      `\n\n¿Te queda mejor visitarlo entre semana o el fin de semana?`;
+  }
   const M={
     0:`Hola, ${n}. Soy ${a} de LoMaz Home. Vi que estás buscando ${verbo} ${c.tipo_inmueble_interes?('un '+c.tipo_inmueble_interes.toLowerCase()):'un inmueble'} en ${z}.\n\nPara ayudarte bien, cuéntame:\n1. ¿Para cuándo lo necesitas?\n2. ¿Qué presupuesto manejas?\n3. ¿Cuántas habitaciones necesitas?\n\nCon eso te paso solo opciones que de verdad te sirvan.`,
     1:`Hola, ${n}. Estuve revisando opciones en ${z} con lo que me contaste. Te paso hoy mismo las que mejor encajan, ¿te parece? ¿Hay algo que descarte de entrada (piso, sin ascensor, sin parqueadero)?`,
@@ -477,15 +510,17 @@ function videoDe(c){
 })();
 
 async function cargarTodo(){
-  const [rc,rs,rp,ru,rz]=await Promise.all([
+  const [rc,rs,rp,ru,rz,ra]=await Promise.all([
     sb.from('contactos').select('*').order('updated_at',{ascending:false}),
     sb.from('contacto_seguimientos').select('*').eq('hecho',false).eq('omitido',false).order('fecha'),
     sb.from('propiedades').select('id,titulo,barrio,ciudad,estado,precio,tipo_negocio,video_url').order('created_at',{ascending:false}).limit(300),
     sb.from('perfiles_usuarios').select('id,nombre_completo'),
-    sb.from('citas').select('*').gte('fecha_hora',new Date(Date.now()-86400000).toISOString()).order('fecha_hora')
+    sb.from('citas').select('*').gte('fecha_hora',new Date(Date.now()-86400000).toISOString()).order('fecha_hora'),
+    sb.from('propiedad_agenda').select('propiedad_id,agenda_visitas')
   ]);
   if(rc.error){ mostrarErrorTabla(rc.error); return; }
-  C=rc.data||[]; S=rs.data||[]; P=rp.data||[]; Z=rz.data||[];
+  CALL=rc.data||[]; C=VER_ANT?CALL:CALL.filter(desdeInicio); S=rs.data||[];
+  AGENDA={};((ra&&ra.data)||[]).forEach(a=>{if(a.agenda_visitas)AGENDA[String(a.propiedad_id)]=a.agenda_visitas;}); P=rp.data||[]; Z=rz.data||[];
   (ru.data||[]).forEach(u=>USERS[u.id]=u.nombre_completo||'');
   if(!USERS[uid]) USERS[uid]=yo.nombre;
   pintarTodo();
@@ -527,12 +562,12 @@ function pintarHoy(){
     h+='<div class="hoy-sec"><h3>Nuevos sin contactar <span class="n">'+t.nuevos.length+'</span></h3><p class="sub">Escríbeles ya: el primer mensaje rápido es lo que más convierte.</p>';
     t.nuevos.forEach(c=>{const m=msgSeguimiento(c,0);const tp=tipoDe(c);
       h+='<div class="todo" style="--tc:'+tp.c+'"><div class="t"><div><div class="name">'+esc(c.nombre)+' <span class="pill tipo" style="--tc:'+tp.c+'">'+tp.n+'</span></div>'+
-        '<div class="why">Llegó '+hace(c.created_at)+(c.canal||c.fuente?' por '+esc(CANALES[c.canal]||FUENTES[c.fuente]||c.fuente):'')+(c.propiedad_id&&propTitulo(c.propiedad_id)?' · <b>'+esc(propTitulo(c.propiedad_id))+'</b>':(c.fuente==='portal'&&c.notas?'<br>'+esc(c.notas):''))+(c.mensaje?'<br>«'+esc(c.mensaje)+'»':'')+'</div></div>'+
+        '<div class="why">Llegó '+hace(c.created_at)+(c.canal||c.fuente?' por '+esc(CANALES[c.canal]||FUENTES[c.fuente]||c.fuente):'')+(c.propiedad_id&&propTitulo(c.propiedad_id)?' · <b>'+esc(propTitulo(c.propiedad_id))+'</b>':(c.fuente==='portal'&&c.notas?'<br>'+esc(c.notas):''))+(c.mensaje?'<br>«'+esc(c.mensaje)+'»':'')+(agendaDe(c)?'<br><b style="color:var(--gold)">Para agendar:</b> '+esc(agendaDe(c)):'')+'</div></div>'+
         (c.telefono?'<a class="btn-wa-sm" title="WhatsApp" href="'+waLink(c.telefono,m)+'" target="_blank" onclick="marcarEscrito(\''+c.id+'\',0)"><i class=lzi data-i=chat></i></a>':'')+'</div>'+
         '<div class="msg" onclick="this.classList.toggle(\'open\')">'+esc(m)+'</div>'+
         '<div class="acts">'+(c.telefono?'<a class="btn wa sm" href="'+waLink(c.telefono,m)+'" target="_blank" onclick="marcarEscrito(\''+c.id+'\',0)"><i class=lzi data-i=chat></i> Escribirle</a>':'<span class="hint">Sin teléfono</span>')+
         botonesRespaldo(c,m,true)+
-        '<button class="btn sm" onclick="abrirFicha(\''+c.id+'\')">Abrir ficha</button><button class="btn sm" onclick="copiar(msgSeguimiento(C.find(x=>x.id===\''+c.id+'\'),0))">Copiar mensaje</button></div></div>';
+        '<button class="btn sm" onclick="abrirFicha(\''+c.id+'\')">Abrir ficha</button><button class="btn sm" onclick="copiar(msgSeguimiento(C.find(x=>x.id===\''+c.id+'\'),0))">Copiar mensaje</button>'+btnEliminarLead(c)+'</div></div>';
     });h+='</div>';
   }
   if(t.citas.length){
@@ -551,7 +586,7 @@ function pintarHoy(){
         (c.telefono?'<a class="btn-wa-sm" href="'+waLink(c.telefono,m)+'" target="_blank" onclick="marcarSeg(\''+s.id+'\',true)"><i class=lzi data-i=chat></i></a>':'')+'</div>'+
         '<div class="msg" onclick="this.classList.toggle(\'open\')">'+esc(m)+'</div>'+
         '<div class="acts">'+(c.telefono?'<a class="btn wa sm" href="'+waLink(c.telefono,m)+'" target="_blank" onclick="marcarSeg(\''+s.id+'\',true)"><i class=lzi data-i=chat></i> Enviar</a>':'')+
-        '<button class="btn sm" onclick="marcarSeg(\''+s.id+'\',false)">Omitir</button><button class="btn sm" onclick="abrirFicha(\''+c.id+'\')">Abrir ficha</button></div></div>';
+        '<button class="btn sm" onclick="marcarSeg(\''+s.id+'\',false)">Omitir</button><button class="btn sm" onclick="abrirFicha(\''+c.id+'\')">Abrir ficha</button>'+btnEliminarLead(c)+'</div></div>';
     });h+='</div>';
   }
   if(t.acciones.length){
@@ -560,7 +595,7 @@ function pintarHoy(){
       h+='<div class="todo" style="--tc:'+tp.c+'"><div class="t"><div><div class="name">'+esc(c.nombre)+' <span class="pill tipo" style="--tc:'+tp.c+'">'+tp.n+'</span></div>'+
         '<div class="why'+(atr>0?' late':'')+'"><b style="color:#fff">'+esc(c.proxima_accion||'Hacer seguimiento')+'</b>'+(atr>0?' · atrasado '+atr+' día'+(atr!==1?'s':''):' · para hoy')+'</div></div>'+
         (c.telefono?'<a class="btn-wa-sm" href="'+waLink(c.telefono,'')+'" target="_blank"><i class=lzi data-i=chat></i></a>':'')+'</div>'+
-        '<div class="acts"><button class="btn ok sm" onclick="accionHecha(\''+c.id+'\')">✓ Hecho</button>'+botonesRespaldo(c,msgSeguimiento(c,0),false)+'<button class="btn sm" onclick="abrirFicha(\''+c.id+'\')">Abrir ficha</button></div></div>';
+        '<div class="acts"><button class="btn ok sm" onclick="accionHecha(\''+c.id+'\')">✓ Hecho</button>'+botonesRespaldo(c,msgSeguimiento(c,0),false)+'<button class="btn sm" onclick="abrirFicha(\''+c.id+'\')">Abrir ficha</button>'+btnEliminarLead(c)+'</div></div>';
     });h+='</div>';
   }
   if(t.sinPlan.length){
@@ -655,11 +690,16 @@ function tarjeta(c){
 }
 function pintarLista(){
   const arr=filtrados();
-  if(!arr.length){$('lista').innerHTML='<div class="empty" style="grid-column:1/-1"><b>Nada por aquí</b>'+(C.length?'Prueba otro filtro o búsqueda.':'Toca «+ Nuevo contacto» para empezar.')+'</div>';return;}
+  if(!arr.length){$('lista').innerHTML='<div class="empty" style="grid-column:1/-1"><b>Nada por aquí</b>'+(C.length?'Prueba otro filtro o búsqueda.':'Toca «+ Nuevo contacto» para empezar.')+'</div>'+pieAntiguos();return;}
   // Orden: lo más urgente primero
   arr.sort((a,b)=>urgencia(b)-urgencia(a));
-  $('lista').innerHTML=arr.map(tarjeta).join('');
+  $('lista').innerHTML=arr.map(tarjeta).join('')+pieAntiguos();
 }
+function pieAntiguos(){
+  const n=CALL.filter(c=>!desdeInicio(c)).length;if(!n)return '';
+  return '<div class="hint" style="grid-column:1/-1;text-align:center;margin-top:.6rem"><a href="#" onclick="verAntiguos();return false" style="color:var(--gold)">'+(VER_ANT?'Ocultar los '+n+' contactos de antes del 17 de diciembre':'Ver '+n+' contacto'+(n!==1?'s':'')+' de antes del 17 de diciembre')+'</a></div>';
+}
+function verAntiguos(){VER_ANT=!VER_ANT;C=VER_ANT?CALL:CALL.filter(desdeInicio);pintarTodo();}
 function urgencia(c){
   if(!activo(c))return -1000+(new Date(c.updated_at).getTime()/1e12);
   let u=0;const hoy=hoyISO();
@@ -673,7 +713,7 @@ function urgencia(c){
 
 /* ---------- FICHA ---------- */
 async function abrirFicha(id){
-  cur=C.find(c=>c.id===id);if(!cur)return;
+  cur=buscar(id);if(!cur)return;
   $('fOv').classList.add('on');$('ficha').classList.add('on');document.body.style.overflow='hidden';document.body.classList.add('ficha-abierta');
   pintarFicha();
   const {data}=await sb.from('contacto_actividades').select('*').eq('contacto_id',id).order('created_at',{ascending:false}).limit(200);
@@ -819,7 +859,7 @@ function pintarFicha(){
     '<div class="quick"><button class="btn xs" onclick="agregarNota(\'<i class=lzi data-i=telefono></i> Llamé\',\'llamada\')"><i class=lzi data-i=telefono></i> Llamé</button><button class="btn xs" onclick="agregarNota(\'<i class=lzi data-i=chat></i> Le escribí por WhatsApp\',\'whatsapp\')"><i class=lzi data-i=chat></i> Le escribí</button><button class="btn xs" onclick="agregarNota(\'<i class=lzi data-i=ojo-no></i> No respondió\',\'nota\')"><i class=lzi data-i=ojo-no></i> No respondió</button><button class="btn xs" onclick="agregarNota(\'<i class=lzi data-i=casa></i> Hicimos visita\',\'cita\')"><i class=lzi data-i=casa></i> Visita hecha</button></div>'+
     '<ul class="hist" id="fHist"><li><span class="hint">Cargando…</span></li></ul></div>';
   // Pie
-  h+='<div class="sec" style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn" onclick="citaDesde()"><i class=lzi data-i=calendario></i> Agendar cita</button>'+(yo.admin?'<button class="btn danger" onclick="eliminarContacto()"><i class=lzi data-i=papelera></i> Eliminar</button>':'')+'</div>';
+  h+='<div class="sec" style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn" onclick="citaDesde()"><i class=lzi data-i=calendario></i> Agendar cita</button>'+(activo(c)?'<button class="btn" style="color:#e57373" onclick="abrirEliminar(\''+c.id+'\')"><i class=lzi data-i=papelera></i> Eliminar lead</button>':'')+(yo.admin?'<button class="btn danger" onclick="eliminarContacto()"><i class=lzi data-i=papelera></i> Borrar del todo</button>':'')+'</div>';
   h+='</div>';
   $('ficha').innerHTML=h;$('ficha').scrollTop=0;
   if(curActs.length)pintarHistorial();
@@ -917,6 +957,21 @@ async function confirmarCerrado(){
   if(nota)await sb.from('contacto_actividades').insert([{contacto_id:cur.id,usuario_id:uid,tipo:'cierre',texto:nota}]);
   await refrescar(cur.id);
 }
+/* Eliminar lead: lo saca de la bandeja y de los seguimientos (otra inmobiliaria, no interesa…).
+   No borra el historial: queda en «Perdido» con el motivo, por si toca recuperarlo o trabajarlo en colegaje. */
+let elimId=null;
+function btnEliminarLead(c){return activo(c)?'<button class="btn sm" style="color:#e57373" onclick="abrirEliminar(\''+c.id+'\')"><i class=lzi data-i=papelera></i> Eliminar lead</button>':'';}
+function abrirEliminar(id){const c=buscar(id);if(!c)return;elimId=id;$('eNombre').textContent=c.nombre;document.querySelectorAll('#pickElim button').forEach(b=>b.classList.remove('on'));$('eNota').value='';abrirModal('mEliminar');}
+document.querySelectorAll('#pickElim button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#pickElim button').forEach(x=>x.classList.remove('on'));b.classList.add('on');});
+async function confirmarEliminar(){
+  const b=document.querySelector('#pickElim button.on');if(!b){toast('Elige por qué lo eliminas');return;}
+  const id=elimId,nota=$('eNota').value.trim();cerrarModal('mEliminar');
+  const {error}=await sb.from('contactos').update({etapa:'perdido',motivo_perdida:'Descartado: '+b.dataset.m+(nota?' · '+nota:''),proxima_accion:null,proxima_fecha:null}).eq('id',id);
+  if(error){toast('No se pudo eliminar: '+error.message);return;}
+  toast('Lead eliminado de la bandeja');
+  if(cur&&cur.id===id)cerrarFicha();
+  EMB=null;await cargarTodo();
+}
 async function eliminarContacto(){
   if(!cur||!confirm('¿Eliminar a '+cur.nombre+' y todo su historial? Esto no se puede deshacer.'))return;
   const {error}=await sb.from('contactos').delete().eq('id',cur.id);
@@ -926,7 +981,7 @@ async function eliminarContacto(){
 async function refrescar(id){
   EMB=null;
   await cargarTodo();
-  if(cur){cur=C.find(c=>c.id===id);if(cur){pintarFicha();cargarIntereses(id);const {data}=await sb.from('contacto_actividades').select('*').eq('contacto_id',id).order('created_at',{ascending:false}).limit(200);curActs=data||[];pintarHistorial();}}
+  if(cur){cur=buscar(id);if(cur){pintarFicha();cargarIntereses(id);const {data}=await sb.from('contacto_actividades').select('*').eq('contacto_id',id).order('created_at',{ascending:false}).limit(200);curActs=data||[];pintarHistorial();}}
 }
 
 /* ---------- NUEVO / EDITAR BÁSICO ---------- */
@@ -1001,13 +1056,15 @@ function pintarAgenda(){
 /* ---------- NÚMEROS ---------- */
 function pintarNumeros(){
   const cont=$('numCont');if(!cont)return;
+  const CX=C.filter(c=>!descartado(c)); // los leads eliminados (otra inmobiliaria, spam…) no cuentan en los números
+  const nElim=C.filter(descartado).length;
   const hoy=new Date(),mes=hoy.getFullYear()+'-'+String(hoy.getMonth()+1).padStart(2,'0');
   const d30=new Date(Date.now()-30*86400000).toISOString();
-  const esteMes=C.filter(c=>c.created_at.slice(0,7)===mes);
-  const act=C.filter(activo);
-  const cerradosMes=C.filter(c=>c.etapa==='cerrado'&&(c.cerrado_at||'').slice(0,7)===mes);
-  const sinContactar24=C.filter(c=>c.etapa==='nuevo'&&diasDesde(c.created_at)>=1).length;
-  const cierres=C.filter(c=>c.etapa==='cerrado'&&c.dias_hasta_cierre!=null);
+  const esteMes=CX.filter(c=>c.created_at.slice(0,7)===mes);
+  const act=CX.filter(activo);
+  const cerradosMes=CX.filter(c=>c.etapa==='cerrado'&&(c.cerrado_at||'').slice(0,7)===mes);
+  const sinContactar24=CX.filter(c=>c.etapa==='nuevo'&&diasDesde(c.created_at)>=1).length;
+  const cierres=CX.filter(c=>c.etapa==='cerrado'&&c.dias_hasta_cierre!=null);
   const promDias=cierres.length?Math.round(cierres.reduce((a,c)=>a+c.dias_hasta_cierre,0)/cierres.length):null;
   const semana=new Date(Date.now()+7*86400000);const citasSem=Z.filter(z=>new Date(z.fecha_hora)<=semana).length;
   let h='<div class="kpis">'+
@@ -1018,22 +1075,23 @@ function pintarNumeros(){
     kpi(cerradosMes.length,'Cerrados este mes',money(cerradosMes.reduce((a,c)=>a+(Number(c.precio_final)||0),0)))+
     kpi(sinContactar24,'Sin contactar +24 h',sinContactar24?'¡escríbeles!':'bien')+
     kpi(promDias!=null?promDias:'—','Días hasta cierre','promedio')+
-    kpi(C.filter(c=>c.etapa==='perdido').length,'Perdidos','histórico')+
-    kpi(C.filter(c=>activo(c)&&!c.consent_at).length,'Sin autorización','de datos (activos)')+'</div>';
+    kpi(CX.filter(c=>c.etapa==='perdido').length,'Perdidos','histórico')+
+    kpi(nElim,'Leads eliminados','otra inmobiliaria, spam…')+
+    kpi(CX.filter(c=>activo(c)&&!c.consent_at).length,'Sin autorización','de datos (activos)')+'</div>';
   // Embudo (histórico): cuántos llegaron al menos a cada etapa
-  const llegaron=k=>C.filter(c=>c.etapa!=='perdido'?ETAPA_IDX[c.etapa]>=ETAPA_IDX[k]:false).length+(k==='nuevo'?C.filter(c=>c.etapa==='perdido').length:0);
-  const tot=C.length||1;
+  const llegaron=k=>CX.filter(c=>c.etapa!=='perdido'?ETAPA_IDX[c.etapa]>=ETAPA_IDX[k]:false).length+(k==='nuevo'?CX.filter(c=>c.etapa==='perdido').length:0);
+  const tot=CX.length||1;
   h+='<div class="g-panels"><div class="panel funnel"><h3>Embudo <em>histórico</em></h3>'+ETAPAS.filter(e=>e.k!=='perdido').map(e=>{const n=llegaron(e.k);return barra(e.n,n,tot,n+' · '+Math.round(n/tot*100)+'%');}).join('')+'<p class="hint" style="margin-top:.6rem">Cuántos contactos llegaron al menos hasta cada etapa.</p></div>';
   // Por fuente (30 días)
-  const rec=C.filter(c=>c.created_at>=d30);const porF={};rec.forEach(c=>{const f=FUENTES[c.fuente]||c.fuente||'Otro';porF[f]=(porF[f]||0)+1;});
+  const rec=CX.filter(c=>c.created_at>=d30);const porF={};rec.forEach(c=>{const f=FUENTES[c.fuente]||c.fuente||'Otro';porF[f]=(porF[f]||0)+1;});
   const fuentes=Object.entries(porF).sort((a,b)=>b[1]-a[1]);
   h+='<div class="panel"><h3>De dónde llegan <em>(30 días)</em></h3>'+(fuentes.length?fuentes.map(([f,n])=>barra(f,n,rec.length,n)).join(''):'<p class="hint">Aún no hay contactos en los últimos 30 días.</p>')+'</div>';
   // Motivos de pérdida
-  const porM={};C.filter(c=>c.etapa==='perdido').forEach(c=>{const m=(c.motivo_perdida||'sin motivo').split(' · ')[0];porM[m]=(porM[m]||0)+1;});
+  const porM={};CX.filter(c=>c.etapa==='perdido').forEach(c=>{const m=(c.motivo_perdida||'sin motivo').split(' · ')[0];porM[m]=(porM[m]||0)+1;});
   const motivos=Object.entries(porM).sort((a,b)=>b[1]-a[1]);const totM=motivos.reduce((a,x)=>a+x[1],0)||1;
   h+='<div class="panel"><h3>Por qué se <em>pierden</em></h3>'+(motivos.length?motivos.map(([m,n])=>barra(m,n,totM,n)).join(''):'<p class="hint">Ninguno perdido todavía.</p>')+'</div>';
   // Campañas
-  const porC={};C.filter(c=>c.campana||c.utm_campaign).forEach(c=>{const k=c.campana||c.utm_campaign;porC[k]=(porC[k]||0)+1;});
+  const porC={};CX.filter(c=>c.campana||c.utm_campaign).forEach(c=>{const k=c.campana||c.utm_campaign;porC[k]=(porC[k]||0)+1;});
   const camps=Object.entries(porC).sort((a,b)=>b[1]-a[1]);
   h+='<div class="panel"><h3>Por <em>campaña</em></h3>'+(camps.length?camps.map(([m,n])=>barra(m,n,camps[0][1],n)).join(''):'<p class="hint">Cuando pautes con enlaces <code>?utm_campaign=…</code>, aquí verás cuántos contactos trae cada anuncio.</p>')+'</div></div>';
   h+=panelEmbudoFuente();
