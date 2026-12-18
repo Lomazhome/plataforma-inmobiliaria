@@ -247,12 +247,20 @@ function lhInstalarApp(){var e=window.__lhInstalar;if(!e)return;e.prompt();e.use
   <div id="aviso"></div>
 
   <div class="tabs" id="tabs">
+    <button class="tab" data-v="nuevos" onclick="verTab('nuevos')"><i class=lzi data-i=chat></i> Nuevos <span class="n" id="nNuevos">0</span></button>
+    <button class="tab" data-v="atendidos" onclick="verTab('atendidos')"><i class=lzi data-i=ok></i> Atendidos <span class="n" id="nAtendidos">0</span></button>
     <button class="tab active" data-v="hoy" onclick="verTab('hoy')"><i class=lzi data-i=reloj></i> Hoy <span class="n" id="nHoy">0</span></button>
     <button class="tab" data-v="todos" onclick="verTab('todos')"><i class=lzi data-i=personas></i> Todos <span class="n" id="nTodos">0</span></button>
     <button class="tab" data-v="agenda" onclick="verTab('agenda')"><i class=lzi data-i=calendario></i> Agenda</button>
     <button class="tab" data-v="numeros" onclick="verTab('numeros')"><i class=lzi data-i=grafica></i> Números</button>
     <button class="tab" data-v="agente" onclick="verTab('agente')">Agente</button>
   </div>
+
+  <!-- NUEVOS: solo los leads a los que nadie les ha escrito. Al tocar «Escribirle» pasan solos a Atendidos. -->
+  <div class="view" id="vNuevos"><div id="nuevosCont"><div class="empty">Cargando...</div></div></div>
+
+  <!-- ATENDIDOS: ya se les escribió -->
+  <div class="view" id="vAtendidos"><div id="atendidosCont"><div class="empty">Cargando...</div></div></div>
 
   <!-- HOY -->
   <div class="view active" id="vHoy"><div id="hoyCont"><div class="empty">Cargando...</div></div></div>
@@ -549,7 +557,9 @@ function mostrarErrorTabla(err){
     (falta?'Hay que ejecutar una sola vez el archivo <code>supabase/migrations/20261008_contactos.sql</code> en Supabase → SQL Editor. Después recarga esta página.':esc(err.message))+'</div>';
   $('hoyCont').innerHTML='';
 }
-function pintarTodo(){ pintarChips(); pintarLista(); pintarHoy(); pintarAgenda(); pintarNumeros(); llenarSelects(); $('nTodos').textContent=C.filter(activo).length; }
+let tabRestaurada=false;
+function pintarTodo(){ pintarChips(); pintarLista(); pintarNuevos(); pintarAtendidos(); pintarHoy(); pintarAgenda(); pintarNumeros(); llenarSelects(); $('nTodos').textContent=C.filter(activo).length;
+  if(!tabRestaurada){tabRestaurada=true;let v=null;try{v=localStorage.getItem('lhContactosTab');}catch(e){}if(v&&$('v'+v.charAt(0).toUpperCase()+v.slice(1)))verTab(v);} }
 
 /* ---------- Pestañas ---------- */
 function verTab(v){
@@ -557,6 +567,7 @@ function verTab(v){
   document.querySelectorAll('.view').forEach(x=>x.classList.remove('active'));
   $('v'+v.charAt(0).toUpperCase()+v.slice(1)).classList.add('active');
   if(v==='numeros')pintarNumeros();
+  try{localStorage.setItem('lhContactosTab',v);}catch(e){}
 }
 
 /* ---------- HOY ---------- */
@@ -570,6 +581,29 @@ function tareasHoy(){
   const sinConsent=C.filter(c=>activo(c)&&!c.consent_at);
   return {nuevos,segs,acciones,citas,sinPlan,sinConsent};
 }
+function htmlNuevo(c){const m=msgSeguimiento(c,0);const tp=tipoDe(c);
+  return '<div class="todo" style="--tc:'+tp.c+'"><div class="t"><div><div class="name">'+esc(c.nombre)+' <span class="pill tipo" style="--tc:'+tp.c+'">'+tp.n+'</span></div>'+
+        '<div class="why">Llegó '+hace(c.created_at)+(c.canal||c.fuente?' por '+esc(CANALES[c.canal]||FUENTES[c.fuente]||c.fuente):'')+(c.propiedad_id&&propTitulo(c.propiedad_id)?' · <b>'+esc(propTitulo(c.propiedad_id))+'</b>':(c.fuente==='portal'&&c.notas?'<br>'+esc(c.notas):''))+(c.mensaje?'<br>«'+esc(c.mensaje)+'»':'')+(agendaDe(c)?'<br><b style="color:var(--gold)">Para agendar:</b> '+esc(agendaDe(c)):'')+'</div></div>'+
+        (c.telefono?'<a class="btn-wa-sm" title="WhatsApp" href="'+waLink(c.telefono,m)+'" target="_blank" onclick="marcarEscrito(\''+c.id+'\',0)"><i class=lzi data-i=chat></i></a>':'')+'</div>'+
+        '<div class="msg" onclick="this.classList.toggle(\'open\')">'+esc(m)+'</div>'+
+        '<div class="acts">'+(c.telefono?'<a class="btn wa sm" href="'+waLink(c.telefono,m)+'" target="_blank" onclick="marcarEscrito(\''+c.id+'\',0)"><i class=lzi data-i=chat></i> Escribirle</a>':'<span class="hint">Sin teléfono</span>')+
+        botonesRespaldo(c,m,true)+
+        '<button class="btn sm" onclick="abrirFicha(\''+c.id+'\')">Abrir ficha</button><button class="btn sm" onclick="copiar(msgSeguimiento(C.find(x=>x.id===\''+c.id+'\'),0))">Copiar mensaje</button>'+btnEliminarLead(c)+'</div></div>';
+}
+/* Pestaña Nuevos: la lista de trabajo de quien contesta los leads. Se depura sola. */
+function pintarNuevos(){
+  const arr=C.filter(c=>c.etapa==='nuevo'&&!c.proxima_fecha).sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
+  $('nNuevos').textContent=arr.length;
+  $('nuevosCont').innerHTML=arr.length?'<div class="hoy-sec"><h3>Leads sin contestar <span class="n">'+arr.length+'</span></h3><p class="sub">Toca «Escribirle», envía el mensaje y listo: el lead pasa solo a «Atendidos».</p>'+arr.map(htmlNuevo).join('')+'</div>'
+    :'<div class="okday"><b>No hay leads sin contestar </b>Cuando llegue uno nuevo de los portales, aparece aquí.</div>';
+}
+/* Pestaña Atendidos: ya se les escribió y todavía no avanzan de etapa. */
+function pintarAtendidos(){
+  const arr=C.filter(c=>c.etapa==='contactado').sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
+  $('nAtendidos').textContent=arr.length;
+  $('atendidosCont').innerHTML=arr.length?'<div class="hoy-sec"><h3>Leads atendidos <span class="n">'+arr.length+'</span></h3><p class="sub">Ya se les escribió. Si alguno responde y agenda, ábrelo y pásalo a «Cita».</p><div class="list">'+arr.map(tarjeta).join('')+'</div></div>'
+    :'<div class="empty">Todavía no hay leads atendidos.</div>';
+}
 function pintarHoy(){
   const t=tareasHoy();
   const total=t.nuevos.length+t.segs.length+t.acciones.length+t.citas.length;
@@ -578,15 +612,7 @@ function pintarHoy(){
   if(!total) h+='<div class="okday"><b>Todo al día </b>No tienes nada pendiente para hoy.</div>';
   if(t.nuevos.length){
     h+='<div class="hoy-sec"><h3>Nuevos sin contactar <span class="n">'+t.nuevos.length+'</span></h3><p class="sub">Escríbeles ya: el primer mensaje rápido es lo que más convierte.</p>';
-    t.nuevos.forEach(c=>{const m=msgSeguimiento(c,0);const tp=tipoDe(c);
-      h+='<div class="todo" style="--tc:'+tp.c+'"><div class="t"><div><div class="name">'+esc(c.nombre)+' <span class="pill tipo" style="--tc:'+tp.c+'">'+tp.n+'</span></div>'+
-        '<div class="why">Llegó '+hace(c.created_at)+(c.canal||c.fuente?' por '+esc(CANALES[c.canal]||FUENTES[c.fuente]||c.fuente):'')+(c.propiedad_id&&propTitulo(c.propiedad_id)?' · <b>'+esc(propTitulo(c.propiedad_id))+'</b>':(c.fuente==='portal'&&c.notas?'<br>'+esc(c.notas):''))+(c.mensaje?'<br>«'+esc(c.mensaje)+'»':'')+(agendaDe(c)?'<br><b style="color:var(--gold)">Para agendar:</b> '+esc(agendaDe(c)):'')+'</div></div>'+
-        (c.telefono?'<a class="btn-wa-sm" title="WhatsApp" href="'+waLink(c.telefono,m)+'" target="_blank" onclick="marcarEscrito(\''+c.id+'\',0)"><i class=lzi data-i=chat></i></a>':'')+'</div>'+
-        '<div class="msg" onclick="this.classList.toggle(\'open\')">'+esc(m)+'</div>'+
-        '<div class="acts">'+(c.telefono?'<a class="btn wa sm" href="'+waLink(c.telefono,m)+'" target="_blank" onclick="marcarEscrito(\''+c.id+'\',0)"><i class=lzi data-i=chat></i> Escribirle</a>':'<span class="hint">Sin teléfono</span>')+
-        botonesRespaldo(c,m,true)+
-        '<button class="btn sm" onclick="abrirFicha(\''+c.id+'\')">Abrir ficha</button><button class="btn sm" onclick="copiar(msgSeguimiento(C.find(x=>x.id===\''+c.id+'\'),0))">Copiar mensaje</button>'+btnEliminarLead(c)+'</div></div>';
-    });h+='</div>';
+    t.nuevos.forEach(c=>{h+=htmlNuevo(c);});h+='</div>';
   }
   if(t.citas.length){
     h+='<div class="hoy-sec"><h3><i class=lzi data-i=calendario></i> Citas de hoy <span class="n">'+t.citas.length+'</span></h3>';
