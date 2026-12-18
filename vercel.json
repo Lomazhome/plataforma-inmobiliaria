@@ -15,6 +15,9 @@
     },
     "api/ficha-desde-chat.js": {
       "maxDuration": 30
+    },
+    "api/consejos-leads.js": {
+      "maxDuration": 30
     }
   },
   "redirects": [
