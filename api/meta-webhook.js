@@ -17,6 +17,8 @@ const { crearRepositorio } = require("./_lib/supabase-servidor.js");
 const { crearClaude } = require("./_lib/claude.js");
 const whatsapp = require("./_lib/canales/whatsapp.js");
 const otros = require("./_lib/canales/otros.js");
+const { crearAvisoLomi } = require("./_lib/aviso-lomi.js");
+const { enviarCorreoReal } = require("./_lib/aviso-asesor.js");
 
 let waitUntil = null;
 try{ waitUntil = require("@vercel/functions").waitUntil; }catch(e){ waitUntil = null; }
@@ -52,10 +54,13 @@ function texto(res, http, cuerpo){
 
 function dependenciasReales(){
   const repo = crearRepositorio(process.env.SUPABASE_SERVICE_KEY);
+  const enviarWhatsapp = whatsapp.crearEnvio();
   return {
     repo: repo,
     agente: crearAgente({ repo: repo, claude: crearClaude(process.env.ANTHROPIC_API_KEY) }),
-    envios: { whatsapp: whatsapp.crearEnvio() }
+    envios: { whatsapp: enviarWhatsapp },
+    // Cuando Lomi ya filtró y pasa el lead: aviso al asesor del inmueble y a Angélica.
+    avisarLomi: crearAvisoLomi({ repo: repo, enviarWhatsapp: enviarWhatsapp, enviarCorreo: enviarCorreoReal(process.env.SUPABASE_SERVICE_KEY) })
   };
 }
 
@@ -82,6 +87,10 @@ function crearManejador(opciones){
       try{
         const r = await dep.agente.atender(entrada);
         if(r.salidas && r.salidas.length) await enviar(entrada.idExterno, r.salidas);
+        if(dep.avisarLomi && (r.herramientas || []).indexOf("pasar_a_humano") >= 0){
+          try{ await dep.avisarLomi(r.conversacion); }
+          catch(e){ console.error("meta-webhook aviso:", e && e.message); }
+        }
       }catch(e){
         console.error("meta-webhook:", entrada.canal, e && e.message);
       }
