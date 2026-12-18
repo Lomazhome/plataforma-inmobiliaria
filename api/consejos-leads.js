@@ -89,7 +89,8 @@ module.exports = async function handler(req, res){
     if(!x || !x.consejos.length) return responder(res, 502, { ok: false, mensaje: "La IA no devolvió consejos." });
     return responder(res, 200, Object.assign({ ok: true }, x));
   }catch(e){
-    return responder(res, 502, { ok: false, mensaje: "La IA no respondió." });
+    // Solo la función de los lunes (con la llave de servicio) llega aquí: el detalle ayuda a corregir.
+    return responder(res, 502, { ok: false, mensaje: "La IA no respondió.", detalle: String(e && e.message || e).slice(0, 300) });
   }
 };
 
