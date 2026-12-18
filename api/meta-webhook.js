@@ -89,11 +89,15 @@ async function diagnosticoWa(res, entorno, suscribir){
   const apps = await leer(waba + "/subscribed_apps");
   const cuenta = await leer(waba + "?fields=id,name");
   const propias = await leer("754686646747256/owned_whatsapp_business_accounts?fields=id,name");
+  const yo = await leer("me?fields=id,name");
+  const asignadas = await leer("me/assigned_whatsapp_business_accounts?fields=id,name");
+  let alcance = await leer("debug_token?input_token=" + encodeURIComponent(token));
+  if(alcance && alcance.data) alcance = { valido: alcance.data.is_valid, expira: alcance.data.expires_at, permisos: alcance.data.scopes, alcance_por_cuenta: alcance.data.granular_scopes };
   const lista = ((apps && apps.data) || []).map(function(a){ const d = a.whatsapp_business_api_data || a; return { id: d.id, name: d.name }; });
   res.statusCode = 200;
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
-  res.end(JSON.stringify({ suscripcion: suscripcion, numero: tel, apps_suscritas: apps && apps.error ? apps : lista, cuenta: cuenta, cuentas_del_negocio: propias }));
+  res.end(JSON.stringify({ suscripcion: suscripcion, numero: tel, apps_suscritas: apps && apps.error ? apps : lista, cuenta: cuenta, cuentas_del_negocio: propias, yo: yo, asignadas: asignadas, alcance: alcance }));
 }
 
 // Se arma así para que las pruebas puedan pasar dependencias falsas.
