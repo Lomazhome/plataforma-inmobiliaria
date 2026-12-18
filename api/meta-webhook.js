@@ -64,7 +64,7 @@ function dependenciasReales(){
   };
 }
 
-async function diagnosticoWa(res, entorno){
+async function diagnosticoWa(res, entorno, suscribir){
   const token = String(entorno.WA_TOKEN || "").trim();
   const numero = String(entorno.WA_PHONE_NUMBER_ID || "").trim();
   const waba = "4068906433417191";
@@ -78,6 +78,14 @@ async function diagnosticoWa(res, entorno){
     }catch(e){ return { error: e && e.message }; }
   }
   const tel = await leer(numero + "?fields=display_phone_number,verified_name,name_status,status,platform_type,code_verification_status,webhook_configuration");
+  let suscripcion = null;
+  if(suscribir){
+    try{
+      const r = await fetch(g + waba + "/subscribed_apps", { method: "POST", headers: { Authorization: "Bearer " + token } });
+      const j = await r.json();
+      suscripcion = j && j.error ? { error: j.error.message, code: j.error.code } : j;
+    }catch(e){ suscripcion = { error: e && e.message }; }
+  }
   const apps = await leer(waba + "/subscribed_apps");
   const cuenta = await leer(waba + "?fields=id,name");
   const propias = await leer("754686646747256/owned_whatsapp_business_accounts?fields=id,name");
@@ -85,7 +93,7 @@ async function diagnosticoWa(res, entorno){
   res.statusCode = 200;
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
-  res.end(JSON.stringify({ numero: tel, apps_suscritas: apps && apps.error ? apps : lista, cuenta: cuenta, cuentas_del_negocio: propias }));
+  res.end(JSON.stringify({ suscripcion: suscripcion, numero: tel, apps_suscritas: apps && apps.error ? apps : lista, cuenta: cuenta, cuentas_del_negocio: propias }));
 }
 
 // Se arma así para que las pruebas puedan pasar dependencias falsas.
@@ -125,7 +133,7 @@ function crearManejador(opciones){
     if(req.method === "GET"){
       const q = req.query || Object.fromEntries(new URL(req.url, "http://x").searchParams);
       // Diagnóstico temporal de la línea nueva: estado del número y apps suscritas (sin datos secretos).
-      if(q.diagnostico === "wa") return diagnosticoWa(res, entorno);
+      if(q.diagnostico === "wa") return diagnosticoWa(res, entorno, q.suscribir === "1");
       // Se ignoran espacios o saltos de línea sobrantes al pegar el token en Vercel.
       const esperado = String(entorno.META_VERIFY_TOKEN || "").trim();
       if(q["hub.mode"] === "subscribe" && esperado && String(q["hub.verify_token"] || "").trim() === esperado) return texto(res, 200, String(q["hub.challenge"] || ""));
