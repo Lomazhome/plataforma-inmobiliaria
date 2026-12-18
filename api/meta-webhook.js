@@ -79,11 +79,13 @@ async function diagnosticoWa(res, entorno){
   }
   const tel = await leer(numero + "?fields=display_phone_number,verified_name,name_status,status,platform_type,code_verification_status,webhook_configuration");
   const apps = await leer(waba + "/subscribed_apps");
+  const cuenta = await leer(waba + "?fields=id,name");
+  const propias = await leer("754686646747256/owned_whatsapp_business_accounts?fields=id,name");
   const lista = ((apps && apps.data) || []).map(function(a){ const d = a.whatsapp_business_api_data || a; return { id: d.id, name: d.name }; });
   res.statusCode = 200;
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
-  res.end(JSON.stringify({ numero: tel, apps_suscritas: apps && apps.error ? apps : lista }));
+  res.end(JSON.stringify({ numero: tel, apps_suscritas: apps && apps.error ? apps : lista, cuenta: cuenta, cuentas_del_negocio: propias }));
 }
 
 // Se arma así para que las pruebas puedan pasar dependencias falsas.
