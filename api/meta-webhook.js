@@ -68,7 +68,7 @@ async function diagnosticoWa(res, entorno, suscribir){
   const token = String(entorno.WA_TOKEN || "").trim();
   const numero = String(entorno.WA_PHONE_NUMBER_ID || "").trim();
   const waba = "4068906433417191";
-  const g = "https://graph.facebook.com/v21.0/";
+  const g = "https://graph.facebook.com/" + (entorno.WA_GRAPH_VERSION || "v27.0") + "/";
   async function leer(ruta){
     try{
       const r = await fetch(g + ruta, { headers: { Authorization: "Bearer " + token } });
