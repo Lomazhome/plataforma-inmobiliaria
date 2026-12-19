@@ -587,7 +587,7 @@ function htmlNuevo(c){const m=msgSeguimiento(c,0);const tp=tipoDe(c);
         (c.telefono?'<a class="btn-wa-sm" title="WhatsApp" href="'+waLink(c.telefono,m)+'" target="_blank" onclick="marcarEscrito(\''+c.id+'\',0)"><i class=lzi data-i=chat></i></a>':'')+'</div>'+
         '<div class="msg" onclick="this.classList.toggle(\'open\')">'+esc(m)+'</div>'+
         '<div class="acts">'+(c.telefono?'<a class="btn wa sm" href="'+waLink(c.telefono,m)+'" target="_blank" onclick="marcarEscrito(\''+c.id+'\',0)"><i class=lzi data-i=chat></i> Escribirle</a>':'<span class="hint">Sin teléfono</span>')+
-        botonesRespaldo(c,m,true)+
+        btnLomi(c)+botonesRespaldo(c,m,true)+
         '<button class="btn sm" onclick="abrirFicha(\''+c.id+'\')">Abrir ficha</button><button class="btn sm" onclick="copiar(msgSeguimiento(C.find(x=>x.id===\''+c.id+'\'),0))">Copiar mensaje</button>'+btnEliminarLead(c)+'</div></div>';
 }
 /* Pestaña Nuevos: la lista de trabajo de quien contesta los leads. Se depura sola. */
@@ -654,6 +654,31 @@ function pintarHoy(){
     });h+='</div>';
   }
   $('hoyCont').innerHTML=h;
+}
+/* Primer mensaje por la línea de Lomi (301 344 0075) con la plantilla aprobada por Meta.
+   Solo interesados con celular e inmueble. Lo envía el servidor (api/mensajeria-simulador.js, modo
+   «primer_mensaje»), que no deja mandarlo dos veces y abre la conversación en la Bandeja. */
+function btnLomi(c){
+  if(!c||!c.telefono||c.tipo==='propietario'||!c.propiedad_id)return '';
+  return '<button class="btn sm" onclick="enviarConLomi(\''+c.id+'\',this)" title="Le llega desde la línea de Lomi y Lomi le contesta"><i class=lzi data-i=chat></i> Enviar con Lomi</button>';
+}
+async function enviarConLomi(id,btn){
+  const c=C.find(x=>x.id===id);if(!c)return;
+  if(!confirm('¿Enviarle a '+(c.nombre||'este contacto')+' el primer mensaje por la línea de Lomi (301 344 0075)?\n\nLe llega el saludo de LoMaz Home, el video del inmueble si lo tiene y la pregunta de si prefiere visitarlo entre semana o el fin de semana. Cuando responda, Lomi lo atiende.'))return;
+  if(btn){btn.disabled=true;btn.textContent='Enviando…';}
+  try{
+    const ses=(await sb.auth.getSession()).data.session;
+    if(!ses){toast('Tu sesión venció. Vuelve a entrar.');return;}
+    const r=await fetch('/api/mensajeria-simulador',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+ses.access_token},body:JSON.stringify({modo:'primer_mensaje',contacto_id:id})});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok||!j.ok){alert(j.mensaje||'No se pudo enviar. Intenta de nuevo en un momento.');return;}
+    const seg=S.find(s=>s.contacto_id===id&&s.dia===0);
+    if(seg) await sb.from('contacto_seguimientos').update({hecho:true,hecho_at:new Date().toISOString(),hecho_por:uid}).eq('id',seg.id);
+    if(c.etapa==='nuevo') await sb.from('contactos').update({etapa:'contactado',asesor_id:c.asesor_id||uid}).eq('id',id);
+    toast(j.aviso||'Enviado por la línea de Lomi');
+    setTimeout(cargarTodo,800);
+  }catch(e){alert('No se pudo enviar. Revisa tu conexión e intenta de nuevo.');}
+  finally{if(btn){btn.disabled=false;btn.innerHTML='<i class=lzi data-i=chat></i> Enviar con Lomi';}}
 }
 async function marcarEscrito(id,dia){
   const c=C.find(x=>x.id===id);if(!c)return;

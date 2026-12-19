@@ -16,12 +16,15 @@
 //                                                 un cliente por WhatsApp. Este sí sale por Meta. La lógica
 //                                                 está en api/_lib/bandeja.js. Va en este archivo para no
 //                                                 sumar otra función de Vercel (el plan Hobby permite 12).
+//   { modo: "primer_mensaje", contacto_id }     → Contactos: primer mensaje al interesado por la línea de
+//                                                 Lomi, con la plantilla de Meta (api/_lib/primer-mensaje.js).
 
 const { crearAgente } = require("./_lib/agente-mensajeria.js");
 const { crearRepositorio, SUPABASE_URL } = require("./_lib/supabase-servidor.js");
 const { crearClaude } = require("./_lib/claude.js");
 const { MENSAJES } = require("./_lib/textos-lomi.js");
 const { crearEnvioEquipo } = require("./_lib/bandeja.js");
+const { crearPrimerMensaje } = require("./_lib/primer-mensaje.js");
 const whatsapp = require("./_lib/canales/whatsapp.js");
 
 // Llave pública (la misma de config.js). Solo sirve para comprobar la sesión.
@@ -72,6 +75,15 @@ async function enviarDesdeBandeja(usuario, cuerpo, res){
   return responder(res, 200, { ok: true, guardado: r.guardado, conversacion: r.conversacion, aviso: r.aviso });
 }
 
+// Contactos: primer mensaje al interesado con la plantilla aprobada (lo envía una persona con un botón).
+async function enviarPrimerMensaje(usuario, cuerpo, res){
+  if(!process.env.SUPABASE_SERVICE_KEY) return responder(res, 503, { ok: false, mensaje: "Falta configurar en Vercel: SUPABASE_SERVICE_KEY." });
+  const enviar = crearPrimerMensaje({ repo: crearRepositorio(process.env.SUPABASE_SERVICE_KEY), enviarWhatsapp: whatsapp.crearEnvio() });
+  const r = await enviar({ usuarioId: usuario.id, contactoId: cuerpo.contacto_id });
+  if(!r.ok) return responder(res, r.http, { ok: false, mensaje: r.mensaje, codigo: r.codigo });
+  return responder(res, 200, { ok: true, texto: r.texto, conversacion_id: r.conversacion_id, aviso: r.aviso });
+}
+
 async function atender(req, res){
   if(req.method !== "POST") return responder(res, 405, { ok: false, mensaje: "Esta dirección solo recibe solicitudes del panel." });
   const cuerpo = await leerCuerpo(req);
@@ -82,6 +94,7 @@ async function atender(req, res){
   if(!usuario) return responder(res, 401, { ok: false, mensaje: "Tu sesión venció. Vuelve a entrar a la plataforma." });
 
   if(cuerpo.modo === "bandeja_enviar") return enviarDesdeBandeja(usuario, cuerpo, res);
+  if(cuerpo.modo === "primer_mensaje") return enviarPrimerMensaje(usuario, cuerpo, res);
 
   const faltan = ["SUPABASE_SERVICE_KEY", "ANTHROPIC_API_KEY"].filter(function(v){ return !process.env[v]; });
   if(cuerpo.modo === "estado") return responder(res, 200, { ok: true, faltan: faltan });

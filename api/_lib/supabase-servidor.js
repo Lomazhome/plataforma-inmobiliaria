@@ -195,6 +195,17 @@ function crearRepositorio(clave, base){
       return ((await sb.leer(ruta)) || []).length;
     },
 
+    async contactoPorId(id){
+      const f = await sb.leer("contactos?id=eq." + e(id) + "&select=id,nombre,telefono,tipo,etapa,propiedad_id,canal,fuente");
+      return (f && f[0]) || null;
+    },
+
+    // ¿Ya quedó en el historial del contacto un aviso de ese tipo (p. ej. «primer_mensaje»)?
+    async avisoYaEnviado(contactoId, tipo){
+      const f = await sb.leer("contacto_actividades?contacto_id=eq." + e(contactoId) + "&datos->>aviso=eq." + e(tipo) + "&select=id&limit=1");
+      return !!(f && f.length);
+    },
+
     async perfilActivo(usuarioId){
       const f = await sb.leer("perfiles_usuarios?id=eq." + e(usuarioId) + "&select=id,nombre_completo,activo");
       const p = f && f[0];
