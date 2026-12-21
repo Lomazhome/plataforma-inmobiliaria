@@ -64,10 +64,10 @@ function dependenciasReales(){
   };
 }
 
-async function diagnosticoWa(res, entorno, suscribir){
+async function diagnosticoWa(res, entorno, suscribir, otraWaba){
   const token = String(entorno.WA_TOKEN || "").trim();
   const numero = String(entorno.WA_PHONE_NUMBER_ID || "").trim();
-  const waba = "4068906433417191";
+  const waba = otraWaba || "4068906433417191";
   const g = "https://graph.facebook.com/" + (entorno.WA_GRAPH_VERSION || "v27.0") + "/";
   async function leer(ruta){
     try{
@@ -137,7 +137,7 @@ function crearManejador(opciones){
     if(req.method === "GET"){
       const q = req.query || Object.fromEntries(new URL(req.url, "http://x").searchParams);
       // Diagnóstico temporal de la línea nueva: estado del número y apps suscritas (sin datos secretos).
-      if(q.diagnostico === "wa") return diagnosticoWa(res, entorno, q.suscribir === "1");
+      if(q.diagnostico === "wa") return diagnosticoWa(res, entorno, q.suscribir === "1", /^\d{6,20}$/.test(String(q.waba || "")) ? String(q.waba) : null);
       // Se ignoran espacios o saltos de línea sobrantes al pegar el token en Vercel.
       const esperado = String(entorno.META_VERIFY_TOKEN || "").trim();
       if(q["hub.mode"] === "subscribe" && esperado && String(q["hub.verify_token"] || "").trim() === esperado) return texto(res, 200, String(q["hub.challenge"] || ""));
