@@ -64,42 +64,6 @@ function dependenciasReales(){
   };
 }
 
-async function diagnosticoWa(res, entorno, suscribir, otraWaba){
-  const token = String(entorno.WA_TOKEN || "").trim();
-  const numero = String(entorno.WA_PHONE_NUMBER_ID || "").trim();
-  const waba = otraWaba || "4068906433417191";
-  const g = "https://graph.facebook.com/" + (entorno.WA_GRAPH_VERSION || "v27.0") + "/";
-  async function leer(ruta){
-    try{
-      const r = await fetch(g + ruta, { headers: { Authorization: "Bearer " + token } });
-      const j = await r.json();
-      if(j && j.error) return { error: j.error.message, code: j.error.code };
-      return j;
-    }catch(e){ return { error: e && e.message }; }
-  }
-  const tel = await leer(numero + "?fields=display_phone_number,verified_name,name_status,status,platform_type,code_verification_status,webhook_configuration");
-  let suscripcion = null;
-  if(suscribir){
-    try{
-      const r = await fetch(g + waba + "/subscribed_apps", { method: "POST", headers: { Authorization: "Bearer " + token } });
-      const j = await r.json();
-      suscripcion = j && j.error ? { error: j.error.message, code: j.error.code } : j;
-    }catch(e){ suscripcion = { error: e && e.message }; }
-  }
-  const apps = await leer(waba + "/subscribed_apps");
-  const cuenta = await leer(waba + "?fields=id,name");
-  const propias = await leer("754686646747256/owned_whatsapp_business_accounts?fields=id,name");
-  const yo = await leer("me?fields=id,name");
-  const asignadas = await leer("me/assigned_whatsapp_business_accounts?fields=id,name");
-  let alcance = await leer("debug_token?input_token=" + encodeURIComponent(token));
-  if(alcance && alcance.data) alcance = { valido: alcance.data.is_valid, expira: alcance.data.expires_at, permisos: alcance.data.scopes, alcance_por_cuenta: alcance.data.granular_scopes };
-  const lista = ((apps && apps.data) || []).map(function(a){ const d = a.whatsapp_business_api_data || a; return { id: d.id, name: d.name }; });
-  res.statusCode = 200;
-  res.setHeader("Content-Type", "application/json; charset=utf-8");
-  res.setHeader("Cache-Control", "no-store");
-  res.end(JSON.stringify({ suscripcion: suscripcion, numero: tel, apps_suscritas: apps && apps.error ? apps : lista, cuenta: cuenta, cuentas_del_negocio: propias, yo: yo, asignadas: asignadas, alcance: alcance }));
-}
-
 // Se arma así para que las pruebas puedan pasar dependencias falsas.
 function crearManejador(opciones){
   opciones = opciones || {};
@@ -139,8 +103,6 @@ function crearManejador(opciones){
   return async function manejador(req, res){
     if(req.method === "GET"){
       const q = req.query || Object.fromEntries(new URL(req.url, "http://x").searchParams);
-      // Diagnóstico temporal de la línea nueva: estado del número y apps suscritas (sin datos secretos).
-      if(q.diagnostico === "wa") return diagnosticoWa(res, entorno, q.suscribir === "1", /^\d{6,20}$/.test(String(q.waba || "")) ? String(q.waba) : null);
       // Se ignoran espacios o saltos de línea sobrantes al pegar el token en Vercel.
       const esperado = String(entorno.META_VERIFY_TOKEN || "").trim();
       if(q["hub.mode"] === "subscribe" && esperado && String(q["hub.verify_token"] || "").trim() === esperado) return texto(res, 200, String(q["hub.challenge"] || ""));
