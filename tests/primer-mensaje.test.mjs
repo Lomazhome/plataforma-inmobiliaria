@@ -103,3 +103,15 @@ test("el panel tiene el botón y el servidor el modo", () => {
   assert.match(html, /modo:'primer_mensaje'/);
   assert.match(leer("api/mensajeria-simulador.js"), /modo === "primer_mensaje"/);
 });
+
+test("automático (sistema): sin usuario y sin inmueble enlazado dice «el inmueble» y guarda el id de Meta", async () => {
+  const { st, enviados, enviar } = armar({ contacto: { propiedad_id: null }, inmueble: null, enviarWhatsapp: async (d, s) => { enviados.push({ destino: d, salidas: s }); return ["wamid.Q"]; } });
+  const r = await enviar({ sistema: true, contactoId: CID });
+  assert.equal(r.ok, true);
+  assert.deepEqual(enviados[0].salidas[0].parametros, ["María", "el inmueble", "Metrocuadrado"]);
+  assert.equal(enviados[0].salidas[0].nombre, "primer_mensaje_interesado");
+  assert.equal(st.avisos[0].datos.wamid, "wamid.Q");
+  assert.equal(st.avisos[0].datos.por, "auto");
+  assert.equal(st.msgs[0].herramienta_usada, "auto:primer_mensaje");
+  assert.equal(st.convs[0].propiedad_actual_id, undefined);
+});

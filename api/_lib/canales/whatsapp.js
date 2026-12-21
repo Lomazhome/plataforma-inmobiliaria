@@ -64,6 +64,7 @@ function crearEnvio(opciones){
   const pedir = opciones.fetch || fetch;
   return async function enviar(destino, salidas){
     if(!idNumero || !token) throw new Error("Faltan WA_PHONE_NUMBER_ID o WA_TOKEN en Vercel.");
+    const ids = []; // id de Meta (wamid) de cada mensaje, para reconocer después si no se entregó
     for(let i = 0; i < salidas.length; i++){
       const r = await pedir(GRAPH + "/" + idNumero + "/messages", {
         method: "POST",
@@ -71,8 +72,29 @@ function crearEnvio(opciones){
         body: JSON.stringify(aMeta(destino, salidas[i]))
       });
       if(!r.ok) throw new Error("WhatsApp " + r.status + ": " + (await r.text()).slice(0, 300));
+      let j = null;
+      try{ j = typeof r.json === "function" ? await r.json() : null; }catch(e){ j = null; }
+      ids.push((j && j.messages && j.messages[0] && j.messages[0].id) || null);
     }
+    return ids;
   };
 }
 
-module.exports = { leer: leer, crearEnvio: crearEnvio, aMeta: aMeta };
+// Avisos de entrega que manda Meta (statuses). Solo interesan los fallidos: por ejemplo, el
+// número no tiene WhatsApp (código 131026) y el primer mensaje de Lomi no le llegó.
+function leerFallidos(cuerpo){
+  const salida = [];
+  ((cuerpo && cuerpo.entry) || []).forEach(function(entrada){
+    ((entrada && entrada.changes) || []).forEach(function(cambio){
+      const v = (cambio && cambio.value) || {};
+      (v.statuses || []).forEach(function(st){
+        if(!st || st.status !== "failed" || !st.id) return;
+        const err = (st.errors && st.errors[0]) || {};
+        salida.push({ idMensaje: String(st.id), destino: String(st.recipient_id || ""), codigo: err.code ? Number(err.code) : null });
+      });
+    });
+  });
+  return salida;
+}
+
+module.exports = { leer: leer, leerFallidos: leerFallidos, crearEnvio: crearEnvio, aMeta: aMeta };

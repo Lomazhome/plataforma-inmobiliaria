@@ -3,9 +3,12 @@
 // Salomón aprobó el texto el 19 dic 2026. Sigue su regla del primer mensaje: saludo cordial,
 // video del inmueble si lo hay y «¿entre semana o el fin de semana?», sin proponer día ni hora.
 //
-// Lo usa api/mensajeria-simulador.js con { modo: "primer_mensaje", contacto_id }: una persona del
-// equipo lo envía desde Contactos con un botón (no sale solo). Aquí está solo la lógica, sin red,
-// para probarla con dependencias falsas (tests/primer-mensaje.test.mjs).
+// Lo usa api/mensajeria-simulador.js de dos formas:
+//   · { modo: "primer_mensaje", contacto_id }: una persona del equipo lo envía desde Contactos.
+//   · Automático (api/_lib/primeros-auto.js, Salomón lo pidió el 21 dic 2026): sale solo con cada
+//     lead nuevo; ahí se llama con { sistema: true } y, si el lead no trae inmueble enlazado, el
+//     mensaje dice «el inmueble» y Lomi pregunta cuál fue cuando el cliente conteste.
+// Aquí está solo la lógica, sin red, para probarla con dependencias falsas (tests/primer-mensaje.test.mjs).
 //
 // Plantillas (las crea Salomón en Meta; mientras no estén aprobadas, Meta no deja enviarlo):
 //   · primer_mensaje_interesado_video: «Hola {{1}}, te saluda LoMaz Home. Recibimos tu mensaje por
@@ -78,8 +81,9 @@ function crearPrimerMensaje(dep){
 
   return async function enviar(pedido){
     pedido = pedido || {};
-    const usuarioId = pedido.usuarioId;
-    if(!usuarioId || !(await repo.perfilActivo(usuarioId))) return fallo(403, "Tu usuario no está activo en la plataforma.", "sin_permiso");
+    const sistema = pedido.sistema === true;
+    const usuarioId = sistema ? null : pedido.usuarioId;
+    if(!sistema && (!usuarioId || !(await repo.perfilActivo(usuarioId)))) return fallo(403, "Tu usuario no está activo en la plataforma.", "sin_permiso");
     if(!esUuid(pedido.contactoId)) return fallo(400, "Falta elegir el contacto.", "sin_contacto");
 
     const c = await repo.contactoPorId(pedido.contactoId);
@@ -88,22 +92,24 @@ function crearPrimerMensaje(dep){
     if(c.etapa === "perdido" || c.etapa === "cerrado") return fallo(400, "Este lead ya está cerrado o descartado.", "cerrado");
     const destino = celular(c.telefono);
     if(!destino) return fallo(400, "Este contacto no tiene un celular válido.", "sin_celular");
-    if(!c.propiedad_id) return fallo(400, "Falta saber por cuál inmueble preguntó. Ponlo en su ficha y vuelve a intentar.", "sin_inmueble");
+    if(!c.propiedad_id && !sistema) return fallo(400, "Falta saber por cuál inmueble preguntó. Ponlo en su ficha y vuelve a intentar.", "sin_inmueble");
     if(await repo.avisoYaEnviado(c.id, "primer_mensaje")) return fallo(409, "Ya se le envió el primer mensaje por la línea de Lomi.", "repetido");
 
-    const p = await repo.inmueble(c.propiedad_id);
-    if(!p) return fallo(404, "No encontré el inmueble de este lead.", "sin_ficha");
+    const p = c.propiedad_id ? await repo.inmueble(c.propiedad_id) : null;
+    if(!p && !sistema) return fallo(404, "No encontré el inmueble de este lead.", "sin_ficha");
 
     const nombre = primerNombre(c.nombre) || "qué tal";
     const inmueble = inmuebleEnFrase(p);
     const portal = portalEnFrase(c);
-    const video = idYoutube(p.video_url);
+    const video = p ? idYoutube(p.video_url) : null;
     const plantilla = video ? PLANTILLA_VIDEO : PLANTILLA;
     const salida = { tipo: "plantilla", nombre: plantilla, idioma: "es", parametros: [nombre, inmueble, portal] };
     if(video) salida.boton = video;
 
+    let wamid = null;
     try{
-      await dep.enviarWhatsapp(destino, [salida]);
+      const ids = await dep.enviarWhatsapp(destino, [salida]);
+      wamid = (Array.isArray(ids) && ids[0]) || null;
     }catch(e){
       const detalle = String(e && e.message || "");
       console.error("primer mensaje:", (detalle.match(/^WhatsApp \d{3}/) || ["error"])[0], (detalle.match(/"code":\s*(\d+)/) || [])[1] || "");
@@ -116,22 +122,22 @@ function crearPrimerMensaje(dep){
     const texto = textoDe(nombre, inmueble, portal) + (video ? "\n\n[Botón: Ver el video]" : "");
     let aviso = null, conversacionId = null;
     try{
-      await repo.anotarContacto(c.id, "Se le envió el primer mensaje por la línea de Lomi (WhatsApp).",
-        { aviso: "primer_mensaje", plantilla: plantilla, propiedad_id: String(p.id), por: usuarioId });
+      await repo.anotarContacto(c.id, sistema ? "Lomi le escribió el primer mensaje por WhatsApp (automático)." : "Se le envió el primer mensaje por la línea de Lomi (WhatsApp).",
+        { aviso: "primer_mensaje", plantilla: plantilla, propiedad_id: p ? String(p.id) : null, por: sistema ? "auto" : usuarioId, wamid: wamid });
       const conv = await repo.conversacion("whatsapp", destino, limpio(c.nombre, 80) || null);
       conversacionId = conv && conv.id;
       if(conv){
         const cambios = { ultimo_mensaje_at: ahora().toISOString() };
         if(!conv.contacto_id) cambios.contacto_id = c.id;
-        if(!conv.propiedad_actual_id) cambios.propiedad_actual_id = Number(p.id);
+        if(!conv.propiedad_actual_id && p) cambios.propiedad_actual_id = Number(p.id);
         await repo.actualizarConversacion(conv.id, cambios);
-        await repo.guardarMensaje({ conversacion_id: conv.id, direccion: "salida", tipo: "plantilla", contenido: texto, procesado: true, herramienta_usada: "equipo:" + usuarioId });
+        await repo.guardarMensaje({ conversacion_id: conv.id, direccion: "salida", tipo: "plantilla", contenido: texto, procesado: true, herramienta_usada: sistema ? "auto:primer_mensaje" : "equipo:" + usuarioId });
       }
     }catch(e){
       console.error("primer mensaje guardar:", e && e.message ? String(e.message).split(":")[0] : "error");
       aviso = "El mensaje salió por WhatsApp, pero no quedó guardado en la Bandeja.";
     }
-    return { ok: true, http: 200, plantilla: plantilla, texto: texto, conversacion_id: conversacionId, aviso: aviso };
+    return { ok: true, http: 200, plantilla: plantilla, texto: texto, conversacion_id: conversacionId, aviso: aviso, wamid: wamid };
   };
 }
 

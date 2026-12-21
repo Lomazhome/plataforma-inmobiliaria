@@ -18,6 +18,7 @@ const { crearClaude } = require("./_lib/claude.js");
 const whatsapp = require("./_lib/canales/whatsapp.js");
 const otros = require("./_lib/canales/otros.js");
 const { crearAvisoLomi } = require("./_lib/aviso-lomi.js");
+const { crearPrimerosAuto } = require("./_lib/primeros-auto.js");
 const { enviarCorreoReal } = require("./_lib/aviso-asesor.js");
 
 let waitUntil = null;
@@ -60,7 +61,8 @@ function dependenciasReales(){
     agente: crearAgente({ repo: repo, claude: crearClaude(process.env.ANTHROPIC_API_KEY) }),
     envios: { whatsapp: enviarWhatsapp },
     // Cuando Lomi ya filtró y pasa el lead: aviso al asesor del inmueble y a Angélica.
-    avisarLomi: crearAvisoLomi({ repo: repo, enviarWhatsapp: enviarWhatsapp, enviarCorreo: enviarCorreoReal(process.env.SUPABASE_SERVICE_KEY) })
+    avisarLomi: crearAvisoLomi({ repo: repo, enviarWhatsapp: enviarWhatsapp, enviarCorreo: enviarCorreoReal(process.env.SUPABASE_SERVICE_KEY) }),
+    fallidos: crearPrimerosAuto({ repo: repo, enviarWhatsapp: enviarWhatsapp, aprobada: async function(){ return true; } }).atenderFallidos
   };
 }
 
@@ -73,12 +75,18 @@ function crearManejador(opciones){
 
   async function procesar(cuerpo){
     let entradas = [];
-    if(cuerpo.object === "whatsapp_business_account") entradas = whatsapp.leer(cuerpo);
+    let fallidos = [];
+    if(cuerpo.object === "whatsapp_business_account"){ entradas = whatsapp.leer(cuerpo); fallidos = whatsapp.leerFallidos(cuerpo); }
     else if(cuerpo.object === "page") entradas = otros.messenger.leer(cuerpo);
     else if(cuerpo.object === "instagram") entradas = otros.instagram.leer(cuerpo);
-    if(!entradas.length) return;
+    if(!entradas.length && !fallidos.length) return;
 
     const dep = obtener();
+    // Meta avisa que un mensaje no se entregó: si era el primer mensaje de un lead, vuelve a Angélica.
+    if(fallidos.length && dep.fallidos){
+      try{ await dep.fallidos(fallidos); }catch(e){ console.error("meta-webhook fallidos:", e && e.message); }
+    }
+    if(!entradas.length) return;
     const config = await dep.repo.config();
     await Promise.all(entradas.map(async function(entrada){
       const activo = config["activo_" + entrada.canal];

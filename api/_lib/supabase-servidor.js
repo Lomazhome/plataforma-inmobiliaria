@@ -196,8 +196,41 @@ function crearRepositorio(clave, base){
     },
 
     async contactoPorId(id){
-      const f = await sb.leer("contactos?id=eq." + e(id) + "&select=id,nombre,telefono,tipo,etapa,propiedad_id,canal,fuente");
+      const f = await sb.leer("contactos?id=eq." + e(id) + "&select=id,nombre,telefono,email,tipo,etapa,propiedad_id,canal,fuente,mensaje,notas");
       return (f && f[0]) || null;
+    },
+
+    // Primer mensaje automático (api/_lib/primeros-auto.js): interesados nuevos llegados desde «desde»
+    // y con más de unos minutos (la rutina de portales los marca como contestados justo después de
+    // cargarlos). No incluye a los que escribieron ellos mismos por WhatsApp: con esos ya habla Lomi.
+    async leadsParaPrimerMensaje(desde, hasta, tope){
+      const ruta = "contactos?etapa=eq.nuevo&tipo=in.(comprador,inquilino)&fuente=neq.whatsapp" +
+        "&created_at=gte." + e(desde) + "&created_at=lte." + e(hasta) +
+        "&select=id,nombre,telefono,email,tipo,etapa,propiedad_id,canal,fuente,mensaje,notas&order=created_at.asc&limit=" + (tope || 15);
+      return (await sb.leer(ruta)) || [];
+    },
+
+    // Pasa el lead de «nuevo» a «contactado» solo si sigue en «nuevo»: si dos procesos lo intentan
+    // a la vez, solo uno lo toma (y solo ese le escribe).
+    async tomarLeadNuevo(id){
+      const f = await sb.actualizar("contactos", "id=eq." + e(id) + "&etapa=eq.nuevo", { etapa: "contactado" });
+      return !!(f && f.length);
+    },
+
+    async soltarLead(id){
+      await sb.actualizar("contactos", "id=eq." + e(id) + "&etapa=eq.contactado", { etapa: "nuevo" });
+    },
+
+    // El seguimiento del día 0 (primer contacto) queda hecho, o se reabre si el mensaje no llegó.
+    async seguimientoInicial(id, hecho){
+      const cambios = hecho ? { hecho: true, hecho_at: new Date().toISOString() } : { hecho: false, hecho_at: null, hecho_por: null };
+      await sb.actualizar("contacto_seguimientos", "contacto_id=eq." + e(id) + "&dia=eq.0", cambios);
+    },
+
+    // Contacto al que se le mandó un aviso con ese id de Meta (wamid), para saber a quién no le llegó.
+    async contactoPorAvisoEnviado(wamid, tipo){
+      const f = await sb.leer("contacto_actividades?datos->>wamid=eq." + e(wamid) + "&datos->>aviso=eq." + e(tipo) + "&select=contacto_id&limit=1");
+      return (f && f[0] && f[0].contacto_id) || null;
     },
 
     // ¿Ya quedó en el historial del contacto un aviso de ese tipo (p. ej. «primer_mensaje»)?

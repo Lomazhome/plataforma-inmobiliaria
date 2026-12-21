@@ -16,6 +16,8 @@
 //                                                 un cliente por WhatsApp. Este sí sale por Meta. La lógica
 //                                                 está en api/_lib/bandeja.js. Va en este archivo para no
 //                                                 sumar otra función de Vercel (el plan Hobby permite 12).
+//   { modo: "primeros_auto" }                   → solo Supabase (pg_cron) con la llave de servicio:
+//                                                 primer mensaje automático a los leads nuevos.
 //   { modo: "primer_mensaje", contacto_id }     → Contactos: primer mensaje al interesado por la línea de
 //                                                 Lomi, con la plantilla de Meta (api/_lib/primer-mensaje.js).
 
@@ -26,6 +28,8 @@ const { MENSAJES } = require("./_lib/textos-lomi.js");
 const { crearEnvioEquipo } = require("./_lib/bandeja.js");
 const { crearPrimerMensaje } = require("./_lib/primer-mensaje.js");
 const whatsapp = require("./_lib/canales/whatsapp.js");
+const { crearPrimerosAuto, crearRevisorPlantillas } = require("./_lib/primeros-auto.js");
+const crypto = require("crypto");
 
 // Llave pública (la misma de config.js). Solo sirve para comprobar la sesión.
 const SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxuaW91ZWJwdXV1cWN0cmd4b2l3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgwODM5NjgsImV4cCI6MjA5MzY1OTk2OH0.8w-TcD8JKkHQpnybaj-ANz-4k4hznFoIwFr_ZatqPtA";
@@ -84,12 +88,33 @@ async function enviarPrimerMensaje(usuario, cuerpo, res){
   return responder(res, 200, { ok: true, texto: r.texto, conversacion_id: r.conversacion_id, aviso: r.aviso });
 }
 
+// Primer mensaje automático a los leads nuevos (api/_lib/primeros-auto.js). Lo llama Supabase cada
+// 5 minutos (pg_cron) con la llave de servicio; nadie más puede activarlo.
+function esLlaveDeServicio(token){
+  const k = String(process.env.SUPABASE_SERVICE_KEY || "");
+  if(!k || !token) return false;
+  const a = crypto.createHash("sha256").update(token).digest(), b = crypto.createHash("sha256").update(k).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+async function primerosAuto(res){
+  const enviarWhatsapp = whatsapp.crearEnvio();
+  const tarea = crearPrimerosAuto({ repo: crearRepositorio(process.env.SUPABASE_SERVICE_KEY), enviarWhatsapp: enviarWhatsapp, aprobada: crearRevisorPlantillas() });
+  const r = await tarea.correr();
+  if(r.enviados || r.sin_whatsapp || r.fallidos) console.log("primeros-auto:", JSON.stringify(r));
+  return responder(res, 200, Object.assign({ ok: true }, r));
+}
+
 async function atender(req, res){
   if(req.method !== "POST") return responder(res, 405, { ok: false, mensaje: "Esta dirección solo recibe solicitudes del panel." });
   const cuerpo = await leerCuerpo(req);
   if(!cuerpo) return responder(res, 400, { ok: false, mensaje: "La solicitud no se pudo leer." });
 
   const token = String((req.headers && (req.headers.authorization || req.headers.Authorization)) || "").replace(/^Bearer\s+/i, "");
+  if(cuerpo.modo === "primeros_auto"){
+    if(!esLlaveDeServicio(token)) return responder(res, 401, { ok: false, mensaje: "No autorizado." });
+    return primerosAuto(res);
+  }
   const usuario = await usuarioDeLaSesion(token);
   if(!usuario) return responder(res, 401, { ok: false, mensaje: "Tu sesión venció. Vuelve a entrar a la plataforma." });
 
