@@ -128,7 +128,10 @@ function crearManejador(opciones){
           catch(e){ console.error("meta-webhook aviso:", e && e.message); }
         }
       }catch(e){
-        console.error("meta-webhook:", entrada.canal, e && e.message);
+        const msg = (e && e.message) || "";
+        // (#10) o (#200): la clave WA_TOKEN no tiene permiso sobre la cuenta de WhatsApp.
+        const pista = /\(#(10|200)\)/.test(msg) ? " | revisar permisos de la clave WA_TOKEN sobre la cuenta de WhatsApp" : "";
+        console.error("meta-webhook:", entrada.canal, msg + pista);
       }
     }));
   }
