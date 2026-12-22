@@ -105,25 +105,6 @@ async function primerosAuto(res){
   return responder(res, 200, Object.assign({ ok: true }, r));
 }
 
-async function crearPlantillasVisita(){
-  const cuerpo = "Hola {{1}}, te saluda LoMaz Home. Recibimos tu mensaje por {{2}} en {{3}}.\n\nYa tenemos visita programada el {{4}}, ¿te sumas? Si no alcanzas, cuéntanos si te queda mejor entre semana o el fin de semana.";
-  const ejemplo = { body_text: [["Juan", "el apartamento en Ciudad La Salle", "Metrocuadrado", "martes 22 a las 2:00 p. m."]] };
-  const base = [{ type: "BODY", text: cuerpo, example: ejemplo }, { type: "FOOTER", text: "LoMaz Home" }];
-  const plantillas = [
-    { name: "primer_mensaje_visita", language: "es", category: "MARKETING", components: base },
-    { name: "primer_mensaje_visita_video", language: "es", category: "MARKETING", components: base.concat([{ type: "BUTTONS", buttons: [{ type: "URL", text: "Ver el video", url: "https://youtu.be/{{1}}", example: ["https://youtu.be/4QG9hcJTxgA"] }] }]) }
-  ];
-  const resultados = [];
-  for(const pl of plantillas){
-    const r = await fetch("https://graph.facebook.com/v21.0/" + (process.env.WA_WABA_ID || "4068906433417191") + "/message_templates", {
-      method: "POST", headers: { Authorization: "Bearer " + process.env.WA_TOKEN, "Content-Type": "application/json" }, body: JSON.stringify(pl)
-    });
-    const t = await r.text();
-    resultados.push({ nombre: pl.name, http: r.status, respuesta: t.slice(0, 300) });
-  }
-  return resultados;
-}
-
 async function atender(req, res){
   if(req.method !== "POST") return responder(res, 405, { ok: false, mensaje: "Esta dirección solo recibe solicitudes del panel." });
   const cuerpo = await leerCuerpo(req);
@@ -133,11 +114,6 @@ async function atender(req, res){
   if(cuerpo.modo === "primeros_auto"){
     if(!esLlaveDeServicio(token)) return responder(res, 401, { ok: false, mensaje: "No autorizado." });
     return primerosAuto(res);
-  }
-  // Temporal (22 dic 2026, con el sí de Salomón): manda a revisión de Meta las 2 plantillas de visita.
-  if(cuerpo.modo === "crear_plantillas_visita"){
-    if(!esLlaveDeServicio(token)) return responder(res, 401, { ok: false, mensaje: "No autorizado." });
-    return responder(res, 200, { ok: true, resultados: await crearPlantillasVisita() });
   }
   const usuario = await usuarioDeLaSesion(token);
   if(!usuario) return responder(res, 401, { ok: false, mensaje: "Tu sesión venció. Vuelve a entrar a la plataforma." });
