@@ -58,6 +58,12 @@ function crearRepositorio(clave, base){
       return f[0];
     },
 
+    // La conversación de WhatsApp más reciente de un contacto (para seguir el hilo de Lomi).
+    async conversacionDeContacto(contactoId){
+      const f = await sb.leer("msj_conversaciones?contacto_id=eq." + e(contactoId) + "&canal=eq.whatsapp&select=*&order=updated_at.desc&limit=1");
+      return (f && f[0]) || null;
+    },
+
     async conversacionPorId(id){
       const f = await sb.leer("msj_conversaciones?id=eq." + e(id) + "&select=*");
       return (f && f[0]) || null;

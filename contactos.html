@@ -662,6 +662,27 @@ function btnLomi(c){
   if(!c||!c.telefono||c.tipo==='propietario'||!c.propiedad_id)return '';
   return '<button class="btn sm" onclick="enviarConLomi(\''+c.id+'\',this)" title="Le llega desde la línea de Lomi y Lomi le contesta"><i class=lzi data-i=chat></i> Enviar con Lomi</button>';
 }
+/* Botón verde «WhatsApp» de la ficha (Salomón, 22 dic 2026): abre el chat del cliente con un mensaje
+   listo del asesor que se presenta con su nombre y sigue lo que el cliente habló con Lomi.
+   El texto lo arma el servidor (api/mensajeria-simulador.js, modo «mensaje_asesor»); aquí no se envía nada. */
+async function whatsHilo(ev,id){
+  const c=C.find(x=>x.id===id)||cur;if(!c||!c.telefono)return true;
+  ev.preventDefault();
+  const w=window.open('','_blank'); // se abre ya, para que el navegador no la bloquee
+  let texto='';
+  try{
+    const ses=(await sb.auth.getSession()).data.session;
+    if(ses){
+      const r=await fetch('/api/mensajeria-simulador',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+ses.access_token},body:JSON.stringify({modo:'mensaje_asesor',contacto_id:c.id})});
+      const j=await r.json().catch(()=>({}));
+      if(j&&j.ok&&j.texto)texto=j.texto;
+    }
+  }catch(e){}
+  const url=waLink(c.telefono,texto);
+  if(w)w.location.href=url;else location.href=url;
+  try{await sb.from('contacto_actividades').insert([{contacto_id:c.id,usuario_id:uid,tipo:'whatsapp',texto:'Abrió WhatsApp desde la ficha'+(texto?' con el mensaje que sigue el hilo de Lomi':'')}]);}catch(e){}
+  return false;
+}
 async function enviarConLomi(id,btn){
   const c=C.find(x=>x.id===id);if(!c)return;
   if(!confirm('¿Enviarle a '+(c.nombre||'este contacto')+' el primer mensaje por la línea de Lomi (301 344 0075)?\n\nLe llega el saludo de LoMaz Home, el video del inmueble si lo tiene y la pregunta de si prefiere visitarlo entre semana o el fin de semana. Cuando responda, Lomi lo atiende.'))return;
@@ -872,7 +893,7 @@ function pintarFicha(){
   let h='<div class="fh"><div class="r1"><button class="back" onclick="cerrarFicha()" aria-label="Cerrar">←</button><div class="nm" id="fNombre">'+esc(c.nombre)+'</div><button class="btn xs" onclick="editarBasico()"><i class=lzi data-i=nota></i></button></div>'+
     '<div class="r2">'+Object.keys(TIPOS).filter(k=>k!=='otro'||c.tipo==='otro').map(k=>'<button class="chip'+(c.tipo===k?' active':'')+'" style="--chip:'+TIPOS[k].c+'" onclick="cambiarCampo(\'tipo\',\''+k+'\')">'+TIPOS[k].n+'</button>').join('')+
     '<select class="inp" style="width:auto;min-height:38px;padding:.35rem .6rem;font-size:.8rem" onchange="cambiarCampo(\'asesor_id\',this.value||null)"><option value="">Sin responsable</option>'+Object.keys(USERS).map(u=>'<option value="'+u+'"'+(c.asesor_id===u?' selected':'')+'>'+esc(USERS[u]||'Usuario')+'</option>').join('')+'</select></div>'+
-    '<div class="ctc">'+(c.telefono?'<a class="w" href="'+waLink(c.telefono,'')+'" target="_blank"><i class=lzi data-i=chat></i> WhatsApp</a><a href="tel:'+tel10(c.telefono)+'">'+esc(c.telefono)+'</a>':'<span class="hint">Sin teléfono</span>')+(c.email?'<a href="mailto:'+esc(c.email)+'"><i class=lzi data-i=correo></i> Correo</a>':'')+'</div>'+
+    '<div class="ctc">'+(c.telefono?'<a class="w" href="'+waLink(c.telefono,'')+'" target="_blank" onclick="return whatsHilo(event,\''+c.id+'\')"><i class=lzi data-i=chat></i> WhatsApp</a><a href="tel:'+tel10(c.telefono)+'">'+esc(c.telefono)+'</a>':'<span class="hint">Sin teléfono</span>')+(c.email?'<a href="mailto:'+esc(c.email)+'"><i class=lzi data-i=correo></i> Correo</a>':'')+'</div>'+
     consentHTML(c)+'</div>';
   h+='<div class="fb">';
   // Etapa

@@ -18,6 +18,8 @@
 //                                                 sumar otra función de Vercel (el plan Hobby permite 12).
 //   { modo: "primeros_auto" }                   → solo Supabase (pg_cron) con la llave de servicio:
 //                                                 primer mensaje automático a los leads nuevos.
+//   { modo: "mensaje_asesor", contacto_id }     → Contactos: texto del asesor que sigue el hilo de Lomi
+//                                                 (botón verde «WhatsApp» de la ficha; no envía nada).
 //   { modo: "primer_mensaje", contacto_id }     → Contactos: primer mensaje al interesado por la línea de
 //                                                 Lomi, con la plantilla de Meta (api/_lib/primer-mensaje.js).
 
@@ -29,6 +31,7 @@ const { crearEnvioEquipo } = require("./_lib/bandeja.js");
 const { crearPrimerMensaje } = require("./_lib/primer-mensaje.js");
 const whatsapp = require("./_lib/canales/whatsapp.js");
 const { crearPrimerosAuto, crearRevisorPlantillas } = require("./_lib/primeros-auto.js");
+const { crearMensajeAsesor } = require("./_lib/mensaje-asesor.js");
 const crypto = require("crypto");
 
 // Llave pública (la misma de config.js). Solo sirve para comprobar la sesión.
@@ -120,6 +123,13 @@ async function atender(req, res){
 
   if(cuerpo.modo === "bandeja_enviar") return enviarDesdeBandeja(usuario, cuerpo, res);
   if(cuerpo.modo === "primer_mensaje") return enviarPrimerMensaje(usuario, cuerpo, res);
+  if(cuerpo.modo === "mensaje_asesor"){
+    if(!process.env.SUPABASE_SERVICE_KEY) return responder(res, 503, { ok: false, mensaje: "Falta configurar en Vercel: SUPABASE_SERVICE_KEY." });
+    if(!/^[0-9a-f-]{36}$/i.test(String(cuerpo.contacto_id || ""))) return responder(res, 400, { ok: false, mensaje: "Falta elegir el contacto." });
+    const redactar = crearMensajeAsesor({ repo: crearRepositorio(process.env.SUPABASE_SERVICE_KEY), claude: process.env.ANTHROPIC_API_KEY ? crearClaude(process.env.ANTHROPIC_API_KEY) : null });
+    const r = await redactar(usuario.id, cuerpo.contacto_id);
+    return responder(res, r.ok ? 200 : r.http, r);
+  }
 
   const faltan = ["SUPABASE_SERVICE_KEY", "ANTHROPIC_API_KEY"].filter(function(v){ return !process.env[v]; });
   if(cuerpo.modo === "estado") return responder(res, 200, { ok: true, faltan: faltan });
