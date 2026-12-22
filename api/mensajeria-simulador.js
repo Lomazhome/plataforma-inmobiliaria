@@ -116,6 +116,19 @@ async function mensajeAsesor(usuarioId, cuerpo, res){
   return responder(res, r.ok ? 200 : r.http, r);
 }
 
+// Temporal (22 dic 2026, con el «Sí, todo» de Salomón): manda a revisión de Meta el segundo mensaje de Lomi.
+async function crearPlantillaSegundo(){
+  const pl = { name: "segundo_mensaje_interesado", language: "es", category: "MARKETING", components: [
+    { type: "BODY", text: "Hola {{1}}, te escribo de nuevo de LoMaz Home por {{2}}. ¿Alcanzaste a ver la información? Si te interesa, cuéntame si te queda mejor la visita entre semana o el fin de semana.",
+      example: { body_text: [["Karen", "el apartamento en Mazurén"]] } },
+    { type: "FOOTER", text: "LoMaz Home" }
+  ] };
+  const r = await fetch("https://graph.facebook.com/v21.0/" + (process.env.WA_WABA_ID || "4068906433417191") + "/message_templates", {
+    method: "POST", headers: { Authorization: "Bearer " + process.env.WA_TOKEN, "Content-Type": "application/json" }, body: JSON.stringify(pl)
+  });
+  return { nombre: pl.name, http: r.status, respuesta: (await r.text()).slice(0, 300) };
+}
+
 async function atender(req, res){
   if(req.method !== "POST") return responder(res, 405, { ok: false, mensaje: "Esta dirección solo recibe solicitudes del panel." });
   const cuerpo = await leerCuerpo(req);
@@ -127,6 +140,10 @@ async function atender(req, res){
   if(cuerpo.modo === "primeros_auto"){
     if(!esLlaveDeServicio(token)) return responder(res, 401, { ok: false, mensaje: "No autorizado." });
     return primerosAuto(res);
+  }
+  if(cuerpo.modo === "crear_plantilla_segundo"){
+    if(!esLlaveDeServicio(token)) return responder(res, 401, { ok: false, mensaje: "No autorizado." });
+    return responder(res, 200, { ok: true, resultado: await crearPlantillaSegundo() });
   }
   const usuario = await usuarioDeLaSesion(token);
   if(!usuario) return responder(res, 401, { ok: false, mensaje: "Tu sesión venció. Vuelve a entrar a la plataforma." });
