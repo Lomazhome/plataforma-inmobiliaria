@@ -11,6 +11,7 @@
 <title>Contactos (CRM) | LoMaz Home</title>
 <meta name="robots" content="noindex">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="lomaz-recorrido.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{--navy:#0D1B2E;--navy-2:#162540;--gold:#c9a96e;--gold-d:#a07840;--line:rgba(255,255,255,.10);--line-strong:rgba(201,169,110,.35);--txt:#f5f1ea;--txt-soft:#a8a29e;--txt-mute:#6b6660;--serif:'Cormorant Garamond',Georgia,serif;--sans:'Inter',system-ui,-apple-system,sans-serif;--r-sm:8px;--r:12px;--r-lg:16px;
@@ -550,12 +551,40 @@ async function cargarTodo(){
   (ru.data||[]).forEach(u=>USERS[u.id]=u.nombre_completo||'');
   if(!USERS[uid]) USERS[uid]=yo.nombre;
   pintarTodo();
+  cargarPasos();
 }
 function mostrarErrorTabla(err){
   const falta=/contactos|does not exist|schema cache/i.test(err.message||'');
   $('aviso').innerHTML='<div class="alert err"><b>'+(falta?'Falta un paso en Supabase.':'No se pudieron cargar los contactos.')+'</b><br>'+
     (falta?'Hay que ejecutar una sola vez el archivo <code>supabase/migrations/20261008_contactos.sql</code> en Supabase → SQL Editor. Después recarga esta página.':esc(err.message))+'</div>';
   $('hoyCont').innerHTML='';
+}
+/* Línea de 7 pasos de cada lead: en qué va y por qué (Salomón, 22 dic 2026). Las reglas están en
+   lomaz-recorrido.js (las mismas de Seguimiento). Se carga después de la lista, para no demorarla. */
+let PS={};
+async function cargarPasos(){
+  const R=window.LomazRecorrido;if(!R)return;
+  try{
+    if(!document.getElementById('cssPasos'))document.head.insertAdjacentHTML('beforeend','<style id="cssPasos">'+R.CSS_PASOS+'.lp-ver{display:inline-block;margin-top:.35rem;font-size:.82rem;color:var(--gold,#c9a96e);font-weight:700;text-decoration:none}</style>');
+    const lista=CALL.filter(c=>c.created_at>=R.INICIO_CRM&&c.tipo!=='propietario');
+    const ids=lista.map(c=>c.id);
+    const lotes=async(arr,n,f)=>{let out=[];for(let i=0;i<arr.length;i+=n){const r=await f(arr.slice(i,i+n));if(r.error)throw r.error;out=out.concat(r.data||[]);}return out;};
+    const [acts,convs,segs,citas]=await Promise.all([
+      lotes(ids,60,l=>sb.from('contacto_actividades').select('contacto_id,created_at,tipo,usuario_id,datos').in('contacto_id',l).order('created_at')),
+      lotes(ids,80,l=>sb.from('msj_conversaciones').select('id,contacto_id').in('contacto_id',l)),
+      lotes(ids,80,l=>sb.from('contacto_seguimientos').select('contacto_id,hecho,hecho_at,hecho_por').in('contacto_id',l)),
+      lotes(ids,80,l=>sb.from('citas').select('contacto_id,fecha_hora').in('contacto_id',l))
+    ]);
+    const msgs=await lotes(convs.map(v=>v.id),20,l=>sb.from('msj_mensajes').select('conversacion_id,direccion,herramienta_usada,created_at').in('conversacion_id',l).order('created_at'));
+    const idx={acts:R.indexar(acts,'contacto_id'),convs:R.indexar(convs,'contacto_id'),segs:R.indexar(segs,'contacto_id'),citas:R.indexar(citas,'contacto_id'),msgs:R.indexar(msgs,'conversacion_id')};
+    const ahora=Date.now(),fuente=x=>CANALES[x.canal]||FUENTES[x.fuente]||x.fuente||'—';PS={};
+    lista.forEach(c=>{PS[c.id]=R.pasos(c,R.datosDe(c,idx),{ahora,usuarios:USERS,fuente});});
+    pintarTodo();
+  }catch(e){console.error('Línea de pasos:',e&&e.message);}
+}
+function pasosDe(c){
+  const r=c&&PS[c.id];if(!r||!window.LomazRecorrido)return '';
+  return LomazRecorrido.htmlPasos(r,esc)+'<a class="lp-ver" href="seguimiento.html?id='+encodeURIComponent(c.id)+'" onclick="event.stopPropagation()">Ver estado del lead →</a>';
 }
 let tabRestaurada=false;
 function pintarTodo(){ pintarChips(); pintarLista(); pintarNuevos(); pintarAtendidos(); pintarHoy(); pintarAgenda(); pintarNumeros(); llenarSelects(); $('nTodos').textContent=C.filter(activo).length;
@@ -585,6 +614,7 @@ function htmlNuevo(c){const m=msgSeguimiento(c,0);const tp=tipoDe(c);
   return '<div class="todo" style="--tc:'+tp.c+'"><div class="t"><div><div class="name">'+esc(c.nombre)+' <span class="pill tipo" style="--tc:'+tp.c+'">'+tp.n+'</span></div>'+
         '<div class="why">Llegó '+hace(c.created_at)+(c.canal||c.fuente?' por '+esc(CANALES[c.canal]||FUENTES[c.fuente]||c.fuente):'')+(c.propiedad_id&&propTitulo(c.propiedad_id)?' · <b>'+esc(propTitulo(c.propiedad_id))+'</b>':(c.fuente==='portal'&&c.notas?'<br>'+esc(c.notas):''))+(c.mensaje?'<br>«'+esc(c.mensaje)+'»':'')+(agendaDe(c)?'<br><b style="color:var(--gold)">Para agendar:</b> '+esc(agendaDe(c)):'')+'</div></div>'+
         (c.telefono?'<a class="btn-wa-sm" title="WhatsApp" href="'+waLink(c.telefono,m)+'" target="_blank" onclick="marcarEscrito(\''+c.id+'\',0)"><i class=lzi data-i=chat></i></a>':'')+'</div>'+
+        pasosDe(c)+
         '<div class="msg" onclick="this.classList.toggle(\'open\')">'+esc(m)+'</div>'+
         '<div class="acts">'+(c.telefono?'<a class="btn wa sm" href="'+waLink(c.telefono,m)+'" target="_blank" onclick="marcarEscrito(\''+c.id+'\',0)"><i class=lzi data-i=chat></i> Escribirle</a>':'<span class="hint">Sin teléfono</span>')+
         btnLomi(c)+botonesRespaldo(c,m,true)+
@@ -775,7 +805,8 @@ function tarjeta(c){
   const linea=[c.tipo==='propietario'?[c.tipo_inmueble,c.zona,c.precio_esperado?money(c.precio_esperado):''].filter(Boolean).join(' · '):[c.tipo_inmueble_interes,c.zonas_interes||c.zona,c.presupuesto_max?'hasta '+money(c.presupuesto_max):''].filter(Boolean).join(' · '),propTitulo(c.propiedad_id)].filter(Boolean).join(' · ');
   return '<div class="card" style="--tc:'+tp.c+'" onclick="abrirFicha(\''+c.id+'\')">'+
     '<div class="top"><div style="min-width:0"><div class="name">'+esc(c.nombre)+'</div><div class="meta">'+(linea?'<b>'+esc(linea)+'</b><br>':'')+'<span class="pill tipo" style="--tc:'+tp.c+'">'+tp.n+'</span> <span class="pill etapa" style="--ec:'+et.c+'">'+et.e+' '+et.n+'</span></div></div>'+
-    (c.telefono?'<a class="btn-wa-sm" href="'+waLink(c.telefono,'')+'" target="_blank" onclick="event.stopPropagation()"><i class=lzi data-i=chat></i></a>':'')+'</div>'+
+ (c.telefono?'<a class="btn-wa-sm" href="'+waLink(c.telefono,'')+'" target="_blank" onclick="event.stopPropagation()"><i class=lzi data-i=chat></i></a>':'')+'</div>'+
+    pasosDe(c)+
     '<div class="row"><div class="next '+cls+'">'+esc(next)+'</div><div style="display:flex;align-items:center;gap:.4rem"><span class="hint">'+hace(c.updated_at||c.created_at)+'</span><span class="av" title="'+esc(nombreUsuario(c.asesor_id))+'">'+esc(c.asesor_id?iniciales(nombreUsuario(c.asesor_id)):'·')+'</span></div></div></div>';
 }
 function pintarLista(){
@@ -949,7 +980,8 @@ function pintarFicha(){
     '<div class="quick"><button class="btn xs" onclick="agregarNota(\'<i class=lzi data-i=telefono></i> Llamé\',\'llamada\')"><i class=lzi data-i=telefono></i> Llamé</button><button class="btn xs" onclick="agregarNota(\'<i class=lzi data-i=chat></i> Le escribí por WhatsApp\',\'whatsapp\')"><i class=lzi data-i=chat></i> Le escribí</button><button class="btn xs" onclick="agregarNota(\'<i class=lzi data-i=ojo-no></i> No respondió\',\'nota\')"><i class=lzi data-i=ojo-no></i> No respondió</button><button class="btn xs" onclick="agregarNota(\'<i class=lzi data-i=casa></i> Hicimos visita\',\'cita\')"><i class=lzi data-i=casa></i> Visita hecha</button></div>'+
     '<ul class="hist" id="fHist"><li><span class="hint">Cargando…</span></li></ul></div>';
   // Pie
-  h+='<div class="sec" style="display:flex;gap:.5rem;flex-wrap:wrap"><a class="btn" href="seguimiento.html?id='+encodeURIComponent(c.id)+'"><i class=lzi data-i=grafica></i> Ver recorrido</a><button class="btn" onclick="citaDesde()"><i class=lzi data-i=calendario></i> Agendar cita</button>'+(activo(c)?'<button class="btn" style="color:#e57373" onclick="abrirEliminar(\''+c.id+'\')"><i class=lzi data-i=papelera></i> Eliminar lead</button>':'')+(yo.admin?'<button class="btn danger" onclick="eliminarContacto()"><i class=lzi data-i=papelera></i> Borrar del todo</button>':'')+'</div>';
+  if(PS[c.id])h+='<div class="sec"><h3 style="margin:0 0 .2rem;font-size:1rem">En qué va</h3>'+LomazRecorrido.htmlPasos(PS[c.id],esc)+'</div>';
+  h+='<div class="sec" style="display:flex;gap:.5rem;flex-wrap:wrap"><a class="btn" href="seguimiento.html?id='+encodeURIComponent(c.id)+'"><i class=lzi data-i=grafica></i> Ver estado del lead</a><button class="btn" onclick="citaDesde()"><i class=lzi data-i=calendario></i> Agendar cita</button>'+(activo(c)?'<button class="btn" style="color:#e57373" onclick="abrirEliminar(\''+c.id+'\')"><i class=lzi data-i=papelera></i> Eliminar lead</button>':'')+(yo.admin?'<button class="btn danger" onclick="eliminarContacto()"><i class=lzi data-i=papelera></i> Borrar del todo</button>':'')+'</div>';
   h+='</div>';
   $('ficha').innerHTML=h;$('ficha').scrollTop=0;
   if(curActs.length)pintarHistorial();

@@ -203,6 +203,7 @@ function lhInstalarApp(){var e=window.__lhInstalar;if(!e)return;e.prompt();e.use
     <div class="rapidos"><span class="hint">Llegada:</span><button class="mini" type="button" data-r="0">Hoy</button><button class="mini" type="button" data-r="7">Últimos 7 días</button><button class="mini" type="button" data-r="30">Últimos 30 días</button><button class="mini" type="button" data-r="">Todas las fechas</button></div>
   </details>
 
+  <div class="estados" id="enQueVa"></div>
   <div class="estados" id="estados"></div>
   <details class="regla">
     <summary>¿Cómo se sabe si un lead es descartable?</summary>
@@ -228,6 +229,9 @@ const K=atob("ZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5LmV5SnBjM01pT2lKem
 const U="https://lniouebpuuuqctrgxoiw.supabase.co";
 const sb=supabase.createClient(U,K);
 const R=LomazRecorrido;
+document.head.insertAdjacentHTML('beforeend','<style>'+R.CSS_PASOS+'</style>');
+// Colores de «En qué va» (línea de 7 pasos de cada lead, lomaz-recorrido.js).
+const PASO_C={sin_lomi:'#5b9cff',esperando:'#f5b041',sin_respuesta:'#e57373',con_lomi:'#9cc2ff',con_asesor:'#ff9f43',sin_cita:'#c9a96e',con_cita:'#2ec4b6',cerrado:'#2ecc71',descartado:'#8a8f98'};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 
@@ -240,7 +244,7 @@ const CANALES={formulario_portada:'Formulario de la portada',formulario_contacto
 const K_COLOR={llegada:'#5b9cff',asesor:'#c9a96e',cliente:'#2ec4b6',lomi:'#9cc2ff',traspaso:'#ff9f43',equipo:'#c9a96e',seguimiento:'#c9a96e',omitido:'#6b6660',cita:'#e0a458',etapa:'#9b7bff',nota:'#a8a29e',cierre:'#2ecc71',perdida:'#ff6b6b'};
 const LOTE=80;
 
-let C=[], IDX={}, EV={}, PROPS={}, USERS={}, INTS={}, F={texto:'',inmueble:'',asesor:'',negocio:'',etapa:'',fuente:'',desde:'',hasta:'',estado:''}, vista='leads', abierto=null;
+let C=[], IDX={}, EV={}, PS={}, PROPS={}, USERS={}, INTS={}, F={texto:'',inmueble:'',asesor:'',negocio:'',etapa:'',fuente:'',desde:'',hasta:'',estado:'',paso:''}, vista='leads', abierto=null;
 
 /* ---------- Utilidades ---------- */
 function nombreUsuario(id){return (USERS[id]||'').trim()||'Sin asignar';}
@@ -290,7 +294,7 @@ async function cargar(){
   }catch(err){$('aviso').innerHTML='<div class="alert err"><b>No se pudieron cargar los leads.</b><br>'+esc(err.message||err)+'</div>';$('lista').innerHTML='';return;}
   const ids=C.map(c=>c.id);
   const [acts,segs,citas,ints,convs,users]=await Promise.all([
-    seguro('historial',porLotes(ids,l=>sb.from('contacto_actividades').select('contacto_id,created_at,tipo,texto,usuario_id').in('contacto_id',l).order('created_at'))),
+    seguro('historial',porLotes(ids,l=>sb.from('contacto_actividades').select('contacto_id,created_at,tipo,texto,usuario_id,datos').in('contacto_id',l).order('created_at'))),
     seguro('seguimientos',porLotes(ids,l=>sb.from('contacto_seguimientos').select('contacto_id,dia,fecha,hecho,hecho_at,hecho_por,omitido').in('contacto_id',l).order('fecha'))),
     seguro('citas',porLotes(ids,l=>sb.from('citas').select('id,contacto_id,titulo,tipo,fecha_hora').in('contacto_id',l).order('fecha_hora'))),
     seguro('inmuebles de interés',porLotes(ids,l=>sb.from('contacto_intereses').select('contacto_id,propiedad_id,estado').in('contacto_id',l))),
@@ -306,7 +310,7 @@ async function cargar(){
   const props=await seguro('inmuebles',porLotes(propIds,l=>sb.from('propiedades').select('id,titulo,barrio,ciudad,estado,precio,tipo_operacion,tipo_negocio,asesor_id').in('id',l)));
   PROPS={};props.forEach(p=>PROPS[String(p.id)]=p);
   const ahora=Date.now();EV={};
-  C.forEach(c=>{EV[c.id]=R.evaluar(c,R.datosDe(c,IDX),ahora);});
+  C.forEach(c=>{const d=R.datosDe(c,IDX);EV[c.id]=R.evaluar(c,d,ahora);PS[c.id]=R.pasos(c,d,{ahora,usuarios:USERS,fuente:fuenteDe});});
   if(fallas.length)$('aviso').innerHTML='<div class="alert warn">No se pudo leer: '+esc(fallas.join(', '))+'. Lo demás se muestra con lo que sí cargó.</div>';
   llenarSelects();pintar();
 }
@@ -350,7 +354,10 @@ function pintar(){
   document.querySelectorAll('.rapidos .mini').forEach(b=>{const r=b.dataset.r;b.classList.toggle('on',!F.hasta&&(r===''?!F.desde:F.desde===hoyYmd(Number(r))));});
   const ce=R.conteoEstados(C,F,x);
   $('estados').innerHTML=EST_CHIP.map(([k,nm])=>'<button class="chip'+(F.estado===k?' active':'')+'" style="--chip:'+(EST_C[k]||'var(--gold)')+'" onclick="F.estado=\''+k+'\';pintar()">'+(k?'<span class="dot"></span>':'')+nm+' <span class="n">'+(k?ce[k]:ce.total)+'</span></button>').join('');
-  const lista=R.filtrar(C,F,x);
+  const lista0=R.filtrar(C,F,x),cg={};lista0.forEach(c=>{const g=PS[c.id]&&PS[c.id].grupo;if(g)cg[g]=(cg[g]||0)+1;});
+  $('enQueVa').innerHTML='<span class="hint" style="align-self:center">En qué va:</span>'+[['','Todos',lista0.length]].concat(Object.keys(R.EN_QUE_VA).filter(k=>cg[k]||F.paso===k).map(k=>[k,R.EN_QUE_VA[k],cg[k]||0]))
+    .map(([k,nm,n])=>'<button class="chip'+(F.paso===k?' active':'')+'" style="--chip:'+(PASO_C[k]||'var(--gold)')+'" onclick="F.paso=\''+k+'\';pintar()">'+(k?'<span class="dot"></span>':'')+esc(nm)+' <span class="n">'+n+'</span></button>').join('');
+  const lista=F.paso?lista0.filter(c=>PS[c.id]&&PS[c.id].grupo===F.paso):lista0;
   $('nLeads').textContent=lista.length;
   const filas=R.porInmueble(C,F,x);
   $('nInm').textContent=filas.filter(f=>f.id!=='ninguno').length;
@@ -371,8 +378,8 @@ function pintarLeads(lista){
       '<div class="top"><div class="nom">'+esc(c.nombre||'Sin nombre')+'</div><span class="pill est" style="--est:'+EST_C[e.estado]+'">'+esc(R.ESTADOS[e.estado].n)+'</span></div>'+
       '<div class="meta">'+(c.propiedad_id?'<b>'+esc(propTitulo(c.propiedad_id))+'</b><br>':'')+'Llegó '+esc(hace(c.created_at))+' por '+esc(fuenteDe(c))+' · '+esc(c.asesor_id?nombreUsuario(c.asesor_id):'Sin asesor')+'</div>'+
       '<div class="meta" style="margin-top:.45rem;display:flex;gap:.35rem;flex-wrap:wrap"><span class="pill et" style="--ec:'+(ETAPA_C[c.etapa]||'#9aa3b2')+'">'+esc(R.etapaNombre(c.etapa))+'</span>'+(neg?'<span class="pill neg">'+esc(NEG_N[neg])+'</span>':'')+'</div>'+
-      '<div class="razon">'+esc(e.razon)+'</div>'+
-      '<div class="pie">'+camino(c)+'<span class="ver">Ver recorrido →</span></div></button>';
+      (PS[c.id]?R.htmlPasos(PS[c.id],esc):'<div class="razon">'+esc(e.razon)+'</div>')+
+      '<div class="pie">'+camino(c)+'<span class="ver">Ver estado →</span></div></button>';
   }).join('');
 }
 function pintarInmuebles(filas){
@@ -419,6 +426,7 @@ function pintarPanel(c,d,cargando){
   const conv=d.convs[0];
   let h='<div class="ph"><div class="r1"><button class="back" onclick="cerrarPanel()" aria-label="Cerrar">←</button><div class="nm">'+esc(c.nombre||'Sin nombre')+'</div></div>'+
     '<div class="r2"><a class="btn sm" href="contactos.html?id='+encodeURIComponent(c.id)+'"><i class=lzi data-i=persona></i> Abrir en Contactos</a>'+(conv?'<a class="btn sm" href="bandeja.html?c='+encodeURIComponent(conv.id)+'"><i class=lzi data-i=chat></i> Ver en la Bandeja</a>':'')+'</div></div><div class="pb">';
+  h+='<div class="sec"><h4>En qué va</h4>'+R.htmlPasos(R.pasos(c,d,{ahora:Date.now(),usuarios:USERS,fuente:fuenteDe}),esc)+'</div>';
   h+='<div class="sec"><div class="veredicto" style="--est:'+col+'"><div class="q">¿Es descartable?</div><div class="a">'+esc(VEREDICTO[e.estado])+'</div><div class="r">'+esc(e.razon)+'</div>'+
     (e.estado==='descartable'?'<div class="x">Si decides sacarlo, ábrelo en Contactos y toca «Eliminar lead». Aquí no se borra nada.</div>':'')+
     (e.ultimaEquipo?'<div class="x">Último movimiento del equipo: '+esc(hace(e.ultimaEquipo.at))+'.</div>':'')+'</div></div>';

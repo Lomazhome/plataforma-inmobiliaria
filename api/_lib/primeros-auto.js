@@ -21,6 +21,7 @@
 const { crearPrimerMensaje, celular, PLANTILLA, PLANTILLA_VIDEO } = require("./primer-mensaje.js");
 const avisoAsesor = require("./aviso-asesor.js");
 const { envio } = require("./entregas-avisos.js");
+const { crearSegundoMensaje, PLANTILLA_SEGUNDO } = require("./segundo-mensaje.js");
 
 const ANGELICA_ID = "49002dcd-76db-428e-b379-d510b522b984";
 const PLANTILLA_AVISO = "lead_lomi_asesor";
@@ -124,6 +125,7 @@ function crearPrimerosAuto(dep){
   const ahora = dep.ahora || function(){ return new Date(); };
   const enviarPrimero = dep.enviarPrimero || crearPrimerMensaje({ repo: repo, enviarWhatsapp: dep.enviarWhatsapp, ahora: ahora, plantillaAprobada: dep.aprobada });
   const avisoSin = dep.avisoSinWhatsapp || crearAvisoSinWhatsapp({ repo: repo, enviarWhatsapp: dep.enviarWhatsapp });
+  const segundo = dep.segundoMensaje || crearSegundoMensaje({ repo: repo, enviarWhatsapp: dep.enviarWhatsapp, ahora: ahora });
 
   async function correr(){
     const t = ahora();
@@ -161,6 +163,11 @@ function crearPrimerosAuto(dep){
       await repo.anotarContacto(c.id, "Lomi no pudo enviarle el primer mensaje por WhatsApp. Queda en Contactos para que Angélica lo contacte.", { aviso: "primer_mensaje_fallido", codigo: res.codigo || "error" });
       r.fallidos++;
     }
+    // Segundo intento a las 2 horas (cuando Meta apruebe su plantilla) y marca «Sin respuesta».
+    try{
+      const s2 = await segundo({ puedeEnviar: await dep.aprobada(PLANTILLA_SEGUNDO) });
+      r.segundos = s2.segundos; r.sin_respuesta = s2.sin_respuesta;
+    }catch(e){ console.error("primeros-auto segundo:", String(e && e.message || "").slice(0, 120)); }
     return r;
   }
 

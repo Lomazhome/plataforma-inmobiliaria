@@ -239,6 +239,26 @@ function crearRepositorio(clave, base){
       return (f && f[0] && f[0].contacto_id) || null;
     },
 
+    // Avisos de un tipo (p. ej. «primer_mensaje») anotados entre dos momentos (segundo-mensaje.js).
+    async avisosEntre(tipo, desde, hasta, tope){
+      return (await sb.leer("contacto_actividades?datos->>aviso=eq." + e(tipo) + "&created_at=gte." + e(desde) + "&created_at=lte." + e(hasta) +
+        "&select=contacto_id,created_at&order=created_at.asc&limit=" + (tope || 30))) || [];
+    },
+
+    // ¿El cliente le escribió a la línea de Lomi después de ese momento?
+    async clienteEscribioDesde(contactoId, desde){
+      const convs = (await sb.leer("msj_conversaciones?contacto_id=eq." + e(contactoId) + "&select=id")) || [];
+      if(!convs.length) return false;
+      const f = await sb.leer("msj_mensajes?conversacion_id=in.(" + convs.map(function(v){ return e(v.id); }).join(",") + ")&direccion=eq.entrada&created_at=gt." + e(desde) + "&select=id&limit=1");
+      return !!(f && f.length);
+    },
+
+    // ¿Alguien del equipo hizo algo con el lead (escribió, llamó, anotó) después de ese momento?
+    async equipoActuoDesde(contactoId, desde){
+      const f = await sb.leer("contacto_actividades?contacto_id=eq." + e(contactoId) + "&usuario_id=not.is.null&created_at=gt." + e(desde) + "&select=id&limit=1");
+      return !!(f && f.length);
+    },
+
     // Aviso del historial que lleva ese id de Meta en su lista de envíos (datos.envios).
     async avisoPorWamid(wamid){
       const f = await sb.leer("contacto_actividades?datos=cs." + e(JSON.stringify({ envios: [{ wamid: wamid }] })) + "&select=id,texto,datos&limit=1");

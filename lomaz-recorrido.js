@@ -377,11 +377,134 @@
     });
   }
 
+
+  // ---------- Línea del lead: en qué va (Salomón, 22 dic 2026) ----------
+  // Siete pasos fijos, del que llega al que cierra. Cada página la pinta igual (Contactos y
+  // Seguimiento) para que Angélica vea de un vistazo si Lomi ya le pasó el lead al asesor y por qué
+  // está donde está. Solo usa lo que quedó guardado: avisos del historial (datos.aviso), mensajes de
+  // WhatsApp, seguimientos, citas y la etapa del contacto.
+  var PASOS = [
+    { k: "llego", n: "Llegó" }, { k: "lomi", n: "Lomi le escribió" }, { k: "cliente", n: "Cliente contestó" },
+    { k: "asesor", n: "Pasó al asesor" }, { k: "contacto", n: "Asesor le escribió" }, { k: "cita", n: "Cita" }, { k: "cierre", n: "Cierre" }
+  ];
+  // Grupos para contar de un vistazo en qué va cada lead.
+  var EN_QUE_VA = {
+    sin_lomi: "Lomi no le ha escrito", esperando: "Esperando al cliente", sin_respuesta: "Sin respuesta",
+    con_lomi: "Hablando con Lomi", con_asesor: "Asesor sin escribirle", sin_cita: "Falta la cita",
+    con_cita: "Con cita", cerrado: "Cerrado", descartado: "Descartado"
+  };
+  // Cómo se nombra a cada quien en la línea (primer nombre; Angélica firma así, no «Maria»).
+  var NOMBRE_CORTO = { "49002dcd-76db-428e-b379-d510b522b984": "Angélica" };
+  var ENTREGA = { entregado: "le llegó", leido: "lo leyó", no_llego: "no le llegó" };
+  function haceCorto(desde, ahora) {
+    var x = t(desde); if (x == null) return "";
+    var m = Math.max(0, Math.round((ahora - x) / 60000));
+    if (m < 60) return "hace " + (m <= 1 ? "1 minuto" : m + " min");
+    var h = Math.floor(m / 60); if (h < 24) return "hace " + plural(h, "hora", "horas");
+    return hace(Math.floor(h / 24));
+  }
+  function hora(iso) {
+    var x = t(iso); if (x == null) return "";
+    var d = new Date(x + BOGOTA_MS), h = d.getUTCHours(), mi = d.getUTCMinutes();
+    return ((h % 12) || 12) + ":" + (mi < 10 ? "0" : "") + mi + (h < 12 ? " a. m." : " p. m.");
+  }
+  function pasos(c, d, ctx) {
+    ctx = ctx || {}; d = d || {};
+    var ahora = ctx.ahora || Date.now(), usuarios = ctx.usuarios || {};
+    var acts = ordenar(d.acts || [], "created_at"), msgs = ordenar(d.msgs || [], "created_at");
+    function aviso(k) { return acts.filter(function (a) { return a.datos && a.datos.aviso === k; })[0] || null; }
+    var primero = aviso("primer_mensaje"), segundo = aviso("segundo_mensaje"), sinWa = aviso("sin_whatsapp"),
+        pase = aviso("lomi"), sinResp = aviso("sin_respuesta");
+    var lomiMsgs = msgs.filter(function (m) { return m.direccion === "salida" && !/^equipo:/.test(m.herramienta_usada || ""); });
+    var entrada = msgs.filter(function (m) { return m.direccion === "entrada"; })[0] || null;
+    var pasoMsg = msgs.filter(function (m) { return /(^|,)pasar_a_humano(,|$)/.test(m.herramienta_usada || ""); })[0] || null;
+    var equipo = msgs.filter(function (m) { return m.direccion === "salida" && /^equipo:/.test(m.herramienta_usada || ""); })
+      .concat(acts.filter(function (a) { return a.usuario_id && /^(whatsapp|llamada|correo)$/.test(a.tipo || ""); }))
+      .concat((d.segs || []).filter(function (s) { return s.hecho && s.hecho_por; }).map(function (s) { return { created_at: s.hecho_at }; }));
+    equipo = ordenar(equipo, "created_at")[0] || null;
+    var cita = ordenar(d.citas || [], "fecha_hora")[0] || null;
+    var orden = ORDEN[c.etapa];
+    var asesorId = (pase && pase.datos.asesor_id) || (sinWa && sinWa.datos.asesor_id) || c.asesor_id;
+    var asesor = NOMBRE_CORTO[asesorId] || (String(usuarios[asesorId] || "").trim().split(/\s+/)[0]) || "el asesor";
+    var entradas = msgs.filter(function (m) { return m.direccion === "entrada"; });
+
+    var p = PASOS.map(function (x) { return { k: x.k, n: x.n, hecho: false, at: null, detalle: "" }; });
+    function marca(i, at, detalle, extra) { p[i].hecho = true; p[i].at = at || null; p[i].detalle = detalle || ""; if (extra) Object.keys(extra).forEach(function (k) { p[i][k] = extra[k]; }); }
+
+    marca(0, c.created_at, ctx.fuente ? "Por " + ctx.fuente(c) : "");
+    var escribioPrimero = entrada && (!lomiMsgs.length || t(entrada.created_at) <= t(lomiMsgs[0].created_at));
+    if (escribioPrimero) marca(1, entrada.created_at, "El cliente le escribió primero a Lomi", { n: "Escribió a Lomi" });
+    else if (primero || lomiMsgs.length) marca(1, (primero || lomiMsgs[0]).created_at, segundo ? "Le volvió a escribir a las " + hora(segundo.created_at) : "");
+    else if (sinWa) marca(1, sinWa.created_at, "No se le pudo escribir: " + ((sinWa.datos && sinWa.datos.motivo) || "sin WhatsApp"), { n: "Sin WhatsApp", salto: true });
+    if (entrada) marca(2, entrada.created_at, "");
+    else if (sinWa) { p[2].salto = true; p[2].detalle = "No aplica: sin WhatsApp"; }
+    var aviso2 = pase || (sinWa && sinWa.datos && sinWa.datos.avisado ? sinWa : null);
+    if (aviso2 || pasoMsg) {
+      var env = (aviso2 && aviso2.datos && aviso2.datos.envios) || [];
+      var alAsesor = env.filter(function (x) { return x.para === "asesor"; })[0] || env.filter(function (x) { return x.para === "angelica"; })[0];
+      var ent = alAsesor && ENTREGA[alAsesor.estado] ? ENTREGA[alAsesor.estado] : "";
+      marca(3, (aviso2 || pasoMsg).created_at, "A " + asesor + (ent ? " (" + ent + ")" : ""), { n: "Pasó a " + asesor, entrega: ent });
+    }
+    // Leads que el equipo atendió sin pasar por Lomi (los de antes del 21 dic, o escritos a mano):
+    // los pasos de Lomi no aplican.
+    var sinLomi = !p[1].hecho && !entrada && (equipo || (orden != null && orden >= ORDEN.contactado));
+    if (sinLomi) [1, 2, 3].forEach(function (j) { p[j].salto = true; p[j].detalle = "No pasó por Lomi: lo atendió el equipo directamente"; });
+    if (equipo) marca(4, equipo.created_at, "", { n: asesor.charAt(0).toUpperCase() + asesor.slice(1) + " le escribió" });
+    else if (sinLomi) marca(4, null, "Sin hora registrada", { n: "El equipo le escribió" });
+    else if (orden != null && orden >= ORDEN.cita && c.etapa !== "perdido") marca(4, null, "");
+    if (cita) marca(5, cita.fecha_hora, fechaTxt(cita.fecha_hora) + " " + hora(cita.fecha_hora));
+    else if (orden != null && orden >= ORDEN.cita && c.etapa !== "perdido") marca(5, null, "");
+    if (c.etapa === "cerrado") marca(6, c.cerrado_at, "Negocio cerrado");
+    else if (c.etapa === "perdido") { p[6].hecho = true; p[6].n = "Descartado"; p[6].perdido = true; p[6].detalle = texto(c.motivo_perdida || ""); }
+
+    // Paso en que va: el primero sin hacer (los saltos cuentan como hechos).
+    var i = 0; while (i < p.length && (p[i].hecho || p[i].salto)) i++;
+    var grupo, razon;
+    if (c.etapa === "cerrado") { grupo = "cerrado"; razon = "Negocio cerrado."; i = 7; }
+    else if (c.etapa === "perdido") { grupo = "descartado"; var mp = texto(c.motivo_perdida || "").replace(/^Descartado:?\s*/i, ""); razon = "Descartado" + (mp ? ": " + mp : "") + (/[.!?]$/.test(mp) ? "" : "."); i = 7; }
+    else if (i === 1) { grupo = "sin_lomi"; razon = "Lomi todavía no le escribe. Llegó " + haceCorto(c.created_at, ahora) + "."; }
+    else if (i === 2) {
+      if (sinResp) { grupo = "sin_respuesta"; razon = "No contestó los 2 mensajes de Lomi (" + hora(primero && primero.created_at) + " y " + hora(segundo && segundo.created_at) + ")."; }
+      else { grupo = "esperando"; razon = segundo ? "Lomi le escribió 2 veces; el cliente aún no contesta (último " + haceCorto(segundo.created_at, ahora) + ")."
+                                           : "Lomi le escribió " + haceCorto(p[1].at, ahora) + " y el cliente aún no contesta."; }
+    }
+    else if (i === 3) {
+      var ultEntrada = entradas[entradas.length - 1];
+      var viejo = ultEntrada && ahora - t(ultEntrada.created_at) > 2 * 3600000;
+      grupo = "con_lomi"; razon = viejo ? "El cliente habló con Lomi (último mensaje " + haceCorto(ultEntrada.created_at, ahora) + "), pero Lomi aún no se lo pasa al asesor."
+                                        : "El cliente le contestó a Lomi " + haceCorto(entrada && entrada.created_at, ahora) + "; Lomi lo está filtrando."; }
+    else if (i === 4) { grupo = "con_asesor"; razon = "Lomi se lo pasó a " + asesor + " " + haceCorto(p[3].at, ahora) + (p[3].entrega ? " (" + p[3].entrega + ")" : "") + "; " + asesor + " aún no le escribe."; }
+    else if (i === 5) { grupo = "sin_cita"; razon = (equipo ? asesor.charAt(0).toUpperCase() + asesor.slice(1) : "El equipo") + " ya le escribió" + (p[4].at ? " " + haceCorto(p[4].at, ahora) : "") + "; falta agendar la cita."; }
+    else { grupo = "con_cita"; razon = "Tiene cita" + (cita ? " el " + p[5].detalle : "") + "; falta cerrar."; }
+    return { pasos: p, actual: i, grupo: grupo, grupoNombre: EN_QUE_VA[grupo], razon: razon, asesor: asesor };
+  }
+  // HTML de la línea (las páginas ponen el CSS de .lp). esc: la función de cada página para escapar texto.
+  function htmlPasos(r, esc) {
+    esc = esc || function (x) { return String(x == null ? "" : x).replace(/[&<>"']/g, function (ch) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]; }); };
+    return '<div class="lp lp-' + r.grupo + '"><ol>' + r.pasos.map(function (x, j) {
+      var cl = x.perdido ? "no-ok" : x.salto ? "salto" : x.hecho ? "si" : j === r.actual ? "ya" : "";
+      var tip = x.n + (x.at ? " · " + fechaTxt(x.at) + " " + hora(x.at) : "") + (x.detalle ? " · " + x.detalle : "");
+      return '<li class="' + cl + '" title="' + esc(tip) + '"><i></i><span>' + esc(x.n) + '</span></li>';
+    }).join("") + '</ol><p class="lp-txt"><b>' + esc(r.grupoNombre) + ':</b> ' + esc(r.razon) + '</p></div>';
+  }
+  var CSS_PASOS = ".lp{margin:.55rem 0 .2rem}.lp ol{list-style:none;display:flex;margin:0;padding:0;gap:0}" +
+    ".lp li{flex:1;min-width:0;position:relative;text-align:center;font-size:.68rem;line-height:1.15;color:#8a93a6}" +
+    ".lp li i{display:block;width:.8rem;height:.8rem;border-radius:50%;margin:0 auto .3rem;background:#2b3448;border:2px solid #3a4560;position:relative;z-index:1}" +
+    ".lp li:not(:first-child)::before{content:'';position:absolute;top:.38rem;right:50%;width:100%;height:2px;background:#3a4560}" +
+    ".lp li.si i{background:#2ecc71;border-color:#2ecc71}.lp li.si:not(:first-child)::before,.lp li.ya:not(:first-child)::before{background:#2ecc71}" +
+    ".lp li.si span{color:#cfe9d9}.lp li.ya i{background:#f5b041;border-color:#f5b041;box-shadow:0 0 0 4px rgba(245,176,65,.25)}.lp li.ya span{color:#f5c77a;font-weight:700}" +
+    ".lp li.salto i{background:transparent;border-style:dashed;border-color:#8a93a6}.lp li.no-ok i{background:#e57373;border-color:#e57373}" +
+    ".lp li span{display:block;overflow:hidden;text-overflow:ellipsis;padding:0 2px}" +
+    ".lp-txt{margin:.45rem 0 0;font-size:.85rem;color:#c9d1e0}.lp-txt b{color:#fff}" +
+    ".lp-sin_respuesta .lp-txt b,.lp-descartado .lp-txt b{color:#e57373}.lp-con_asesor .lp-txt b{color:#f5c77a}" +
+    "@media(max-width:560px){.lp li span{font-size:.6rem}}";
+
   return {
     DIAS_DESCARTABLE: DIAS_DESCARTABLE, DIAS_EN_RIESGO: DIAS_EN_RIESGO, INICIO_CRM: INICIO_CRM,
     ETAPAS: ETAPAS, AVANZADAS: AVANZADAS, ESTADOS: ESTADOS, MOTIVOS: MOTIVOS,
     evaluar: evaluar, recorrido: recorrido, senales: senales, pendientes: pendientes, etapaAlcanzada: etapaAlcanzada,
     negocioDe: negocioDe, negocioProp: negocioProp, filtrar: filtrar, conteoEstados: conteoEstados, porInmueble: porInmueble,
-    indexar: indexar, datosDe: datosDe, ymd: ymd, fechaTxt: fechaTxt, etapaNombre: etapaNombre, texto: texto
+    indexar: indexar, datosDe: datosDe, ymd: ymd, fechaTxt: fechaTxt, etapaNombre: etapaNombre, texto: texto,
+    PASOS: PASOS, EN_QUE_VA: EN_QUE_VA, pasos: pasos, htmlPasos: htmlPasos, CSS_PASOS: CSS_PASOS, hora: hora
   };
 });
