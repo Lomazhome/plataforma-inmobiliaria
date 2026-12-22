@@ -165,3 +165,18 @@ test("la versión de la autorización es la misma en el formulario, el servidor 
   assert.ok(CONSENT_VERSION.endsWith("política " + politica), CONSENT_VERSION + " no corresponde a la política " + politica);
   assert.ok(leer("lomaz-interes.js").includes("VERSION = '" + CONSENT_VERSION + "'"));
 });
+
+test("en la línea de Lomi (sin plantilla del formulario): el aviso inmediato va por correo y el WhatsApp lo manda Lomi al atender", async () => {
+  const correos = [], notas = [];
+  const avisar = crearAviso({
+    repo: { async avisosDesde(){ return 0; }, async asesor(){ return { nombre_completo: "Salomón Mazabell", telefono: "3224141474" }; }, async config(){ return {}; },
+            async anotarContacto(id, t, d){ notas.push({ t, d }); } },
+    enviarWhatsapp: null,
+    enviarCorreo: async function(c, p){ correos.push([c, p]); }
+  });
+  const r = await avisar("c1", { nombre: "Carla Ruiz", telefono: "3105551234" }, { id: 41, titulo: "Lote en Suba" });
+  assert.deepEqual(r.canales, ["correo"]);
+  assert.deepEqual(correos, [["c1", 41]]);
+  assert.match(notas[0].t, /por correo: interés en «Lote en Suba»\. Lomi le escribe al cliente por WhatsApp/);
+  assert.equal(notas[0].d.aviso, "asesor");
+});

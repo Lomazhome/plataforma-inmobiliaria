@@ -50,22 +50,30 @@ function crearAviso(dep){
     const titulo = String(ficha.titulo || "inmueble " + ficha.id).replace(/\s+/g, " ").trim();
     const numero = celular(asesor && asesor.telefono) || celular(((await repo.config()) || {}).numero_aviso);
 
-    const intentos = await Promise.allSettled([
-      (async function(){
+    // Sin enviarWhatsapp (la línea de Lomi no tiene la plantilla «nuevo_contacto_web»), el aviso
+    // inmediato sale solo por correo: el WhatsApp al asesor llega cuando Lomi atiende al cliente
+    // (regla de Salomón del 22 dic 2026: Lomi filtra, pasa el lead al asesor y avisa a Angélica).
+    const nombres = [], trabajos = [];
+    if(dep.enviarWhatsapp){
+      nombres.push("WhatsApp");
+      trabajos.push((async function(){
         if(!numero) throw new Error("sin celular para avisar");
         await dep.enviarWhatsapp(numero, [{ tipo: "plantilla", nombre: dep.plantilla || PLANTILLA, idioma: "es", parametros: [titulo, persona.nombre, persona.telefono], boton: contactoId }]);
-      })(),
-      dep.enviarCorreo(contactoId, ficha.id)
-    ]);
+      })());
+    }
+    nombres.push("correo");
+    trabajos.push(dep.enviarCorreo(contactoId, ficha.id));
+    const intentos = await Promise.allSettled(trabajos);
     const canales = [];
-    ["WhatsApp", "correo"].forEach(function(nombre, i){
+    nombres.forEach(function(nombre, i){
       if(intentos[i].status === "fulfilled") canales.push(nombre);
       else console.error("aviso-asesor (" + nombre + "):", intentos[i].reason && intentos[i].reason.message);
     });
 
     const quien = (asesor && asesor.nombre_completo) || "el equipo";
     await repo.anotarContacto(contactoId,
-      canales.length ? "Aviso enviado a " + quien + " por " + canales.join(" y ") + ": interés en «" + titulo + "»"
+      canales.length ? "Aviso enviado a " + quien + " por " + canales.join(" y ") + ": interés en «" + titulo + "»" +
+                       (dep.enviarWhatsapp ? "" : ". Lomi le escribe al cliente por WhatsApp y, cuando lo filtre, le pasa el lead por WhatsApp.")
                      : "No se pudo avisar a " + quien + " del interés en «" + titulo + "». Hay que contactarlo desde aquí.",
       // Solo cuenta como avisado si algún canal funcionó: así un nuevo envío lo vuelve a intentar.
       canales.length ? { aviso: "asesor", propiedad_id: String(ficha.id), canales: canales } : { aviso: "fallido", propiedad_id: String(ficha.id) });

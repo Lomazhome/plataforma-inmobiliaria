@@ -18,6 +18,7 @@ const { crearClaude } = require("./_lib/claude.js");
 const whatsapp = require("./_lib/canales/whatsapp.js");
 const otros = require("./_lib/canales/otros.js");
 const { crearAvisoLomi } = require("./_lib/aviso-lomi.js");
+const { crearRegistroEntregas } = require("./_lib/entregas-avisos.js");
 const { crearPrimerosAuto } = require("./_lib/primeros-auto.js");
 const { enviarCorreoReal } = require("./_lib/aviso-asesor.js");
 
@@ -62,6 +63,7 @@ function dependenciasReales(){
     envios: { whatsapp: enviarWhatsapp },
     // Cuando Lomi ya filtró y pasa el lead: aviso al asesor del inmueble y a Angélica.
     avisarLomi: crearAvisoLomi({ repo: repo, enviarWhatsapp: enviarWhatsapp, enviarCorreo: enviarCorreoReal(process.env.SUPABASE_SERVICE_KEY) }),
+    entregas: crearRegistroEntregas({ repo: repo }),
     fallidos: crearPrimerosAuto({ repo: repo, enviarWhatsapp: enviarWhatsapp, aprobada: async function(){ return true; } }).atenderFallidos
   };
 }
@@ -76,12 +78,17 @@ function crearManejador(opciones){
   async function procesar(cuerpo){
     let entradas = [];
     let fallidos = [];
-    if(cuerpo.object === "whatsapp_business_account"){ entradas = whatsapp.leer(cuerpo); fallidos = whatsapp.leerFallidos(cuerpo); }
+    let estados = [];
+    if(cuerpo.object === "whatsapp_business_account"){ entradas = whatsapp.leer(cuerpo); fallidos = whatsapp.leerFallidos(cuerpo); estados = whatsapp.leerEstados(cuerpo); }
     else if(cuerpo.object === "page") entradas = otros.messenger.leer(cuerpo);
     else if(cuerpo.object === "instagram") entradas = otros.instagram.leer(cuerpo);
-    if(!entradas.length && !fallidos.length) return;
+    if(!entradas.length && !fallidos.length && !estados.length) return;
 
     const dep = obtener();
+    // ¿Llegó el aviso al asesor y a Angélica? Se anota en el historial del contacto.
+    if(estados.length && dep.entregas){
+      try{ await dep.entregas(estados); }catch(e){ console.error("meta-webhook entregas:", e && e.message); }
+    }
     // Meta avisa que un mensaje no se entregó: si era el primer mensaje de un lead, vuelve a Angélica.
     if(fallidos.length && dep.fallidos){
       try{ await dep.fallidos(fallidos); }catch(e){ console.error("meta-webhook fallidos:", e && e.message); }

@@ -20,6 +20,7 @@
 
 const { crearPrimerMensaje, celular, PLANTILLA, PLANTILLA_VIDEO } = require("./primer-mensaje.js");
 const avisoAsesor = require("./aviso-asesor.js");
+const { envio } = require("./entregas-avisos.js");
 
 const ANGELICA_ID = "49002dcd-76db-428e-b379-d510b522b984";
 const PLANTILLA_AVISO = "lead_lomi_asesor";
@@ -90,11 +91,13 @@ function crearAvisoSinWhatsapp(dep){
     }
 
     const canales = [];
+    const envios = [];
     const numero = avisoAsesor.celular(asesor && asesor.telefono);
     if(numero){
       try{
-        await dep.enviarWhatsapp(numero, [{ tipo: "plantilla", nombre: PLANTILLA_AVISO, idioma: "es", parametros: [cliente, titulo, motivo, resumen, telefono], boton: String(c.id) }]);
+        const ids = await dep.enviarWhatsapp(numero, [{ tipo: "plantilla", nombre: PLANTILLA_AVISO, idioma: "es", parametros: [cliente, titulo, motivo, resumen, telefono], boton: String(c.id) }]);
         canales.push("WhatsApp a " + nombreAsesor);
+        envios.push(envio(esAngelica ? "angelica" : "asesor", nombreAsesor, ids));
       }catch(e){ console.error("primeros-auto aviso:", String(e && e.message || "").slice(0, 120)); }
     }
     if(!esAngelica){
@@ -102,14 +105,15 @@ function crearAvisoSinWhatsapp(dep){
       const numAng = avisoAsesor.celular(angelica && angelica.telefono);
       if(numAng){
         try{
-          await dep.enviarWhatsapp(numAng, [{ tipo: "plantilla", nombre: PLANTILLA_ANGELICA, idioma: "es", parametros: [cliente, titulo, motivo, nombreAsesor], boton: "r-" + c.id }]);
+          const ids = await dep.enviarWhatsapp(numAng, [{ tipo: "plantilla", nombre: PLANTILLA_ANGELICA, idioma: "es", parametros: [cliente, titulo, motivo, nombreAsesor], boton: "r-" + c.id }]);
           canales.push("WhatsApp a Angélica");
+          envios.push(envio("angelica", "Angélica", ids));
         }catch(e){ console.error("primeros-auto aviso angélica:", String(e && e.message || "").slice(0, 120)); }
       }
     }
     await repo.anotarContacto(c.id,
       "Lomi no pudo escribirle por WhatsApp (" + motivo + "). Se le pasó a " + nombreAsesor + (canales.length ? ". Avisos: " + canales.join(", ") + "." : ", pero ningún aviso salió; hay que contactarlo desde Contactos."),
-      { aviso: "sin_whatsapp", motivo: motivo, avisado: canales.length > 0, asesor_id: asesorId });
+      { aviso: "sin_whatsapp", motivo: motivo, avisado: canales.length > 0, asesor_id: asesorId, envios: envios.filter(Boolean) });
     return canales.length > 0;
   };
 }

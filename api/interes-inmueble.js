@@ -7,7 +7,7 @@
 //      asesor responsable del inmueble y con la prueba de la autorización (Ley 1581).
 //   3. Responde al visitante y le avisa al asesor (api/_lib/aviso-asesor.js).
 //
-// Variables en Vercel: SUPABASE_SERVICE_KEY; para el aviso por WhatsApp, WA_PHONE_NUMBER_ID y WA_TOKEN.
+// Variables en Vercel: SUPABASE_SERVICE_KEY. El WhatsApp al asesor lo manda Lomi cuando atiende al cliente.
 
 const { crearRepositorio } = require("./_lib/supabase-servidor.js");
 const { crearAviso, enviarCorreoReal } = require("./_lib/aviso-asesor.js");
@@ -94,7 +94,11 @@ function dependenciasReales(){
   const clave = process.env.SUPABASE_SERVICE_KEY;
   if(!clave) throw new Error("Falta SUPABASE_SERVICE_KEY en Vercel.");
   const repo = crearRepositorio(clave);
-  return { repo: repo, avisar: crearAviso({ repo: repo, enviarWhatsapp: whatsapp.crearEnvio(), enviarCorreo: enviarCorreoReal(clave), plantilla: process.env.WA_PLANTILLA_CONTACTO }) };
+  // La línea de Lomi (301 344 0075) no tiene la plantilla «nuevo_contacto_web»: el WhatsApp al asesor
+  // sale cuando Lomi atiende al cliente (aviso-lomi.js o primeros-auto.js). Aquí solo va el correo,
+  // salvo que se configure en Vercel otra plantilla aprobada (WA_PLANTILLA_CONTACTO).
+  const plantilla = String(process.env.WA_PLANTILLA_CONTACTO || "").trim();
+  return { repo: repo, avisar: crearAviso({ repo: repo, enviarWhatsapp: plantilla ? whatsapp.crearEnvio() : null, enviarCorreo: enviarCorreoReal(clave), plantilla: plantilla || undefined }) };
 }
 
 // Se arma así para que las pruebas puedan pasar dependencias falsas.

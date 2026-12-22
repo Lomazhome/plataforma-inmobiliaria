@@ -97,4 +97,21 @@ function leerFallidos(cuerpo){
   return salida;
 }
 
-module.exports = { leer: leer, leerFallidos: leerFallidos, crearEnvio: crearEnvio, aMeta: aMeta };
+// Todos los avisos de entrega que interesan para saber si un aviso llegó: entregado, leído o fallido.
+const ESTADOS = { delivered: "entregado", read: "leido", failed: "no_llego" };
+function leerEstados(cuerpo){
+  const salida = [];
+  ((cuerpo && cuerpo.entry) || []).forEach(function(entrada){
+    ((entrada && entrada.changes) || []).forEach(function(cambio){
+      const v = (cambio && cambio.value) || {};
+      (v.statuses || []).forEach(function(st){
+        if(!st || !st.id || !ESTADOS[st.status]) return;
+        const err = (st.errors && st.errors[0]) || {};
+        salida.push({ idMensaje: String(st.id), estado: ESTADOS[st.status], codigo: err.code ? Number(err.code) : null });
+      });
+    });
+  });
+  return salida;
+}
+
+module.exports = { leer: leer, leerFallidos: leerFallidos, leerEstados: leerEstados, crearEnvio: crearEnvio, aMeta: aMeta };

@@ -239,6 +239,18 @@ function crearRepositorio(clave, base){
       return (f && f[0] && f[0].contacto_id) || null;
     },
 
+    // Aviso del historial que lleva ese id de Meta en su lista de envíos (datos.envios).
+    async avisoPorWamid(wamid){
+      const f = await sb.leer("contacto_actividades?datos=cs." + e(JSON.stringify({ envios: [{ wamid: wamid }] })) + "&select=id,texto,datos&limit=1");
+      return (f && f[0]) || null;
+    },
+
+    // Cambia un aviso del historial solo si nadie lo cambió entre tanto (datos sigue igual).
+    async cambiarAviso(id, datosAntes, cambios){
+      const f = await sb.actualizar("contacto_actividades", "id=eq." + e(id) + "&datos=eq." + e(JSON.stringify(datosAntes)), cambios);
+      return !!(f && f.length);
+    },
+
     // ¿Ya quedó en el historial del contacto un aviso de ese tipo (p. ej. «primer_mensaje»)?
     async avisoYaEnviado(contactoId, tipo){
       const f = await sb.leer("contacto_actividades?contacto_id=eq." + e(contactoId) + "&datos->>aviso=eq." + e(tipo) + "&select=id&limit=1");
