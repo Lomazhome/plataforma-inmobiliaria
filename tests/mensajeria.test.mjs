@@ -631,3 +631,21 @@ test("SQL de mensajería: RLS en todas las tablas y nada para el público", () =
   assert.ok(!/grant[^;]*to anon/i.test(sql), "ninguna tabla de mensajería se le da al público");
   assert.match(sql, /id_externo_mensaje\s+text unique/);
 });
+
+/* ---------- Lead que responde al primer mensaje de Lomi (22 dic 2026) ---------- */
+
+test("si el cliente responde la plantilla del primer mensaje, Lomi sabe qué le preguntó y de qué aviso del portal viene", async () => {
+  const repo = repoFalso({ contactos: [{ id: "ct-1", telefono: "3001112233", notas: "Aviso de Metrocuadrado: Apartaestudio en Arriendo, El Redil, Bogotá D.C. (código 20387-M7269947) · no está enlazado a un inmueble de la plataforma" }] });
+  repo.contactoPorId = async function(id){ return repo.st.contactos.find(function(c){ return c.id === id; }) || null; };
+  const conv = await repo.conversacion("whatsapp", "573001112233", "Brayan");
+  await repo.actualizarConversacion(conv.id, { contacto_id: "ct-1", aviso_enviado_at: "2026-12-21T20:10:00Z" });
+  await repo.guardarMensaje({ conversacion_id: conv.id, direccion: "salida", tipo: "plantilla", contenido: "Hola Brayan, te saluda LoMaz Home. ¿Te queda mejor visitarlo entre semana o el fin de semana?", procesado: true });
+  const claude = claudeFalso([texto("Perfecto, le paso tu solicitud al asesor.")]);
+  await crearAgente({ repo: repo, claude: claude }).atender(msg("Mejor fin de semana"));
+  const p = claude.pedidos[0];
+  assert.match(p.system, /LOMAZ HOME LE ENVIÓ ESTE MENSAJE[\s\S]*entre semana o el fin de semana/);
+  assert.match(p.system, /aviso de Metrocuadrado: «Apartaestudio en Arriendo, El Redil, Bogotá D\.C\. \(código 20387-M7269947\)»/);
+  assert.match(p.system, /No le preguntes cuál inmueble es/);
+  assert.equal(p.messages[0].role, "user");
+  assert.match(p.messages[0].content, /Mejor fin de semana/);
+});

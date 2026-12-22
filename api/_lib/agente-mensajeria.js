@@ -460,6 +460,17 @@ function crearAgente(dep){
     const idEscrito = idEnTexto(textoCliente, await inventarioActivo()) || (referral && idEnTexto(referral.ref || "", inventario));
     if(idEscrito) propiedadActual = idEscrito;
 
+    // Lead de un portal cuyo aviso no está en el inventario (p. ej. «Apartaestudio en Arriendo, El Redil»):
+    // Lomi no debe preguntarle al cliente qué inmueble es, porque el cliente ya lo dijo en el portal.
+    let avisoPortal = null;
+    if(!propiedadActual && conv.contacto_id && repo.contactoPorId){
+      try{
+        const ct = await repo.contactoPorId(conv.contacto_id);
+        const m = ct && /^Aviso de ([^:]{2,40}):\s*([^·]{3,200})/.exec(String(ct.notas || ""));
+        if(m) avisoPortal = { portal: m[1].trim(), texto: m[2].trim() };
+      }catch(e){ avisoPortal = null; }
+    }
+
     let fichaActual = null;
     if(propiedadActual){
       const p = await repo.inmueble(propiedadActual);
@@ -611,7 +622,7 @@ function crearAgente(dep){
 
     // Prompt del sistema: reglas fijas + ficha editable + estado de la conversación.
     const ejemplos = elegirCorrecciones(await repo.correcciones(), textoCliente);
-    const sistema = [
+    let sistema = [
       T.REGLAS,
       "",
       "FICHA DE " + String(config.nombre_agente || "Lomi").toUpperCase() + " (lo que sabes de LoMaz Home)",
@@ -623,6 +634,7 @@ function crearAgente(dep){
         (datos.autorizacion_pendiente ? " Ya se le envió el texto de autorización (" + datos.autorizacion_pendiente + ") y aún no responde: no la vuelvas a pedir en este turno." : ""),
       datos.nombre ? "- Nombre del cliente: " + datos.nombre + "." : "- Aún no sabes el nombre del cliente.",
       datos.inmueble_no_disponible ? "- El inmueble que mencionó (LH-" + datos.inmueble_no_disponible + ") ya no está disponible." : "",
+      avisoPortal && !fichaActual ? "- Este cliente llegó por un aviso de " + avisoPortal.portal + ": «" + avisoPortal.texto + "». Ese inmueble no está en tu inventario, así que no tienes su ficha. No le preguntes cuál inmueble es: ya lo dijo en el portal. Si responde cuándo puede visitarlo, quiere verlo o pregunta un dato que no tienes, pásalo al equipo con pasar_a_humano (motivo «visita» o «dato_faltante») y dile que el asesor le escribe por aquí." : "",
       referral && !fichaActual ? "- Llegó desde un anuncio no registrado. Título: «" + (referral.headline || "") + "». Texto: «" + String(referral.body || "").slice(0, 300) + "». Usa buscar_inmuebles para ubicarlo y confírmalo con el cliente." : "",
       fichaActual ? "\nINMUEBLE ACTUAL (datos del inventario)\n" + JSON.stringify(fichaParaModelo(fichaActual)) : "",
       ejemplos.length ? "\nRESPUESTAS CORREGIDAS POR EL EQUIPO (imita el tono y el fondo cuando el caso se parezca)\n" + ejemplos.map(function(c){ return "Cliente: " + c.mensaje_cliente + "\nRespuesta correcta: " + c.respuesta_correcta; }).join("\n---\n") : ""
@@ -636,7 +648,12 @@ function crearAgente(dep){
       if(mensajes.length && mensajes[mensajes.length - 1].role === rol) mensajes[mensajes.length - 1].content += "\n" + texto;
       else mensajes.push({ role: rol, content: texto });
     });
-    while(mensajes.length && mensajes[0].role !== "user") mensajes.shift();
+    // Lo que le enviamos antes de que el cliente escribiera (la plantilla del primer mensaje) no puede ir
+    // como primer turno del modelo; antes se borraba y Lomi no sabía qué le había preguntado
+    // (p. ej. «Mejor fin de semana» lo tomó como despedida). Ahora va como contexto del sistema.
+    const previos = [];
+    while(mensajes.length && mensajes[0].role !== "user") previos.push(mensajes.shift().content);
+    if(previos.length) sistema += "\n\nANTES DE QUE EL CLIENTE ESCRIBIERA, LOMAZ HOME LE ENVIÓ ESTE MENSAJE (el cliente puede estar respondiéndolo)\n" + previos.join("\n").slice(0, 1500);
     if(mensajes.length && mensajes[mensajes.length - 1].role === "user") mensajes[mensajes.length - 1].content += "\n" + textoCliente;
     else mensajes.push({ role: "user", content: textoCliente });
 
