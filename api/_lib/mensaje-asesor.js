@@ -65,10 +65,10 @@ function crearMensajeAsesor(dep){
       "\nResumen que dejó Lomi: " + (resumen || "sin resumen") + "\nFicha del inmueble: " + datosDeFicha(ficha) +
       "\n\nConversación con Lomi (de la más antigua a la más reciente):\n" + charla;
     try{
-      const r = await dep.claude({ system: SISTEMA, messages: [{ role: "user", content: pedido }], max_tokens: 400 });
+      const r = await dep.claude({ system: SISTEMA, messages: [{ role: "user", content: pedido }], max_tokens: 2000 });
       const texto = limpio(((r && r.content) || []).filter(function(b){ return b.type === "text"; }).map(function(b){ return b.text; }).join(" "), 900)
         .replace(/^["«]|["»]$/g, "");
-      if(texto.length < 20) return { ok: true, texto: respaldo, hilo: false, motivo: "texto_corto" };
+      if(texto.length < 20) return { ok: true, texto: respaldo, hilo: false, motivo: "texto_corto:" + String(r && r.stop_reason) + ":" + ((r && r.content) || []).map(function(b){ return b.type; }).join(",") };
       return { ok: true, texto: texto, hilo: true };
     }catch(e){
       motivo = String(e && e.message || "error").slice(0, 160);
