@@ -20,7 +20,11 @@ function primerNombre(n){
 
 function datosDeFicha(p){
   if(!p) return "Sin inmueble identificado.";
-  const d = { titulo: p.titulo, barrio: p.barrio, negocio: p.tipo_negocio, precio: p.precio, administracion: p.precio_admin || p.administracion || null, administracion_incluida: p.precio_admin === 0 ? true : null, acepta_mascotas: p.acepta_mascotas, habitaciones: p.habitaciones, banos: p.banos, area: p.area_construida || p.area_privada || null, piso: p.piso };
+  // Solo datos que no se prestan a confusión: un 0 o un «no» por defecto en la ficha no se toma como
+  // respuesta (por ejemplo, administración 0 puede ser «incluida» o «sin dato»), así que no se pasan.
+  const admin = Number(p.precio_admin || p.administracion || 0);
+  const d = { titulo: p.titulo, barrio: p.barrio, negocio: p.tipo_negocio, precio: p.precio, habitaciones: p.habitaciones, banos: p.banos, area: p.area_construida || p.area_privada || null, piso: p.piso };
+  if(admin > 0) d.administracion_mensual = admin;
   return JSON.stringify(d);
 }
 
@@ -31,7 +35,7 @@ const SISTEMA = [
   "- Empieza saludando al cliente por su primer nombre y presentando al asesor así: «soy {nombre del asesor}, asesor de LoMaz Home».",
   "- Sigue el hilo: di en pocas palabras que Lomi te pasó su solicitud y retoma lo que el cliente pidió (por ejemplo, la visita del día que dijo).",
   "- Si el cliente pidió visitar un día sin hora, pregúntale qué hora le queda mejor ese día, en la mañana o en la tarde. No propongas tú horas concretas.",
-  "- Si quedaron preguntas sin responder (administración, mascotas, etc.), respóndelas solo si el dato está claro en la ficha del inmueble; si no, di que se lo confirmas.",
+  "- Si quedaron preguntas sin responder (administración, mascotas, etc.), respóndelas solo si el dato aparece en la ficha del inmueble que te paso; si no aparece, di que se lo confirmas. Nunca deduzcas que la administración está incluida.",
   "- No inventes precios, fechas, horas, direcciones ni datos del inmueble. Nunca des torre ni número de apartamento.",
   "- Devuelve solo el texto del mensaje, sin comillas."
 ].join("\n");
