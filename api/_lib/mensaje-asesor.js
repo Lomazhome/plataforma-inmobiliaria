@@ -52,8 +52,9 @@ function crearMensajeAsesor(dep){
     const conv = await repo.conversacionDeContacto(c.id);
     const msgs = conv ? await repo.historial(conv.id, 30) : [];
     const ficha = await repo.inmueble((conv && conv.propiedad_actual_id) || c.propiedad_id).catch(function(){ return null; });
+    let motivo = "";
     const respaldo = saludo + (ficha && ficha.barrio ? " Te escribo por el inmueble en " + limpio(ficha.barrio, 60) + "." : " Te escribo por tu solicitud.") + " ¿Cuándo te queda bien que hablemos o que lo visites?";
-    if(!msgs.length || !dep.claude) return { ok: true, texto: respaldo, hilo: false };
+    if(!msgs.length || !dep.claude) return { ok: true, texto: respaldo, hilo: false, motivo: !conv ? "sin_conversacion" : (!msgs.length ? "sin_mensajes" : "sin_claude") };
 
     const charla = msgs.map(function(m){
       const quien = m.direccion === "entrada" ? "Cliente" : "Lomi";
@@ -67,11 +68,12 @@ function crearMensajeAsesor(dep){
       const r = await dep.claude({ system: SISTEMA, messages: [{ role: "user", content: pedido }], max_tokens: 400 });
       const texto = limpio(((r && r.content) || []).filter(function(b){ return b.type === "text"; }).map(function(b){ return b.text; }).join(" "), 900)
         .replace(/^["«]|["»]$/g, "");
-      if(texto.length < 20) return { ok: true, texto: respaldo, hilo: false };
+      if(texto.length < 20) return { ok: true, texto: respaldo, hilo: false, motivo: "texto_corto" };
       return { ok: true, texto: texto, hilo: true };
     }catch(e){
-      console.error("mensaje-asesor:", String(e && e.message || "").slice(0, 120));
-      return { ok: true, texto: respaldo, hilo: false };
+      motivo = String(e && e.message || "error").slice(0, 160);
+      console.error("mensaje-asesor:", motivo);
+      return { ok: true, texto: respaldo, hilo: false, motivo: motivo };
     }
   };
 }

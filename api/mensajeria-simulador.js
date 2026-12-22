@@ -108,12 +108,22 @@ async function primerosAuto(res){
   return responder(res, 200, Object.assign({ ok: true }, r));
 }
 
+async function mensajeAsesor(usuarioId, cuerpo, res){
+  if(!process.env.SUPABASE_SERVICE_KEY) return responder(res, 503, { ok: false, mensaje: "Falta configurar en Vercel: SUPABASE_SERVICE_KEY." });
+  if(!/^[0-9a-f-]{36}$/i.test(String(cuerpo.contacto_id || ""))) return responder(res, 400, { ok: false, mensaje: "Falta elegir el contacto." });
+  const redactar = crearMensajeAsesor({ repo: crearRepositorio(process.env.SUPABASE_SERVICE_KEY), claude: process.env.ANTHROPIC_API_KEY ? crearClaude(process.env.ANTHROPIC_API_KEY) : null });
+  const r = await redactar(usuarioId, cuerpo.contacto_id);
+  return responder(res, r.ok ? 200 : r.http, r);
+}
+
 async function atender(req, res){
   if(req.method !== "POST") return responder(res, 405, { ok: false, mensaje: "Esta dirección solo recibe solicitudes del panel." });
   const cuerpo = await leerCuerpo(req);
   if(!cuerpo) return responder(res, 400, { ok: false, mensaje: "La solicitud no se pudo leer." });
 
   const token = String((req.headers && (req.headers.authorization || req.headers.Authorization)) || "").replace(/^Bearer\s+/i, "");
+  // Con la llave de servicio (solo pruebas desde Supabase) se puede pedir el texto a nombre de un usuario.
+  if(cuerpo.modo === "mensaje_asesor" && esLlaveDeServicio(token)) return mensajeAsesor(String(cuerpo.usuario_id || ""), cuerpo, res);
   if(cuerpo.modo === "primeros_auto"){
     if(!esLlaveDeServicio(token)) return responder(res, 401, { ok: false, mensaje: "No autorizado." });
     return primerosAuto(res);
@@ -123,13 +133,7 @@ async function atender(req, res){
 
   if(cuerpo.modo === "bandeja_enviar") return enviarDesdeBandeja(usuario, cuerpo, res);
   if(cuerpo.modo === "primer_mensaje") return enviarPrimerMensaje(usuario, cuerpo, res);
-  if(cuerpo.modo === "mensaje_asesor"){
-    if(!process.env.SUPABASE_SERVICE_KEY) return responder(res, 503, { ok: false, mensaje: "Falta configurar en Vercel: SUPABASE_SERVICE_KEY." });
-    if(!/^[0-9a-f-]{36}$/i.test(String(cuerpo.contacto_id || ""))) return responder(res, 400, { ok: false, mensaje: "Falta elegir el contacto." });
-    const redactar = crearMensajeAsesor({ repo: crearRepositorio(process.env.SUPABASE_SERVICE_KEY), claude: process.env.ANTHROPIC_API_KEY ? crearClaude(process.env.ANTHROPIC_API_KEY) : null });
-    const r = await redactar(usuario.id, cuerpo.contacto_id);
-    return responder(res, r.ok ? 200 : r.http, r);
-  }
+  if(cuerpo.modo === "mensaje_asesor") return mensajeAsesor(usuario.id, cuerpo, res);
 
   const faltan = ["SUPABASE_SERVICE_KEY", "ANTHROPIC_API_KEY"].filter(function(v){ return !process.env[v]; });
   if(cuerpo.modo === "estado") return responder(res, 200, { ok: true, faltan: faltan });
