@@ -97,7 +97,7 @@ function crearAvisoSinWhatsapp(dep){
 function crearPrimerosAuto(dep){
   const repo = dep.repo;
   const ahora = dep.ahora || function(){ return new Date(); };
-  const enviarPrimero = dep.enviarPrimero || crearPrimerMensaje({ repo: repo, enviarWhatsapp: dep.enviarWhatsapp, ahora: ahora });
+  const enviarPrimero = dep.enviarPrimero || crearPrimerMensaje({ repo: repo, enviarWhatsapp: dep.enviarWhatsapp, ahora: ahora, plantillaAprobada: dep.aprobada });
   const avisoSin = dep.avisoSinWhatsapp || crearAvisoSinWhatsapp({ repo: repo, enviarWhatsapp: dep.enviarWhatsapp });
 
   async function correr(){

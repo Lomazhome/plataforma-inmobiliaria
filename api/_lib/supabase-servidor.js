@@ -196,7 +196,7 @@ function crearRepositorio(clave, base){
     },
 
     async contactoPorId(id){
-      const f = await sb.leer("contactos?id=eq." + e(id) + "&select=id,nombre,telefono,email,tipo,etapa,propiedad_id,canal,fuente,mensaje,notas");
+      const f = await sb.leer("contactos?id=eq." + e(id) + "&select=id,nombre,telefono,email,tipo,etapa,propiedad_id,canal,fuente,mensaje,notas,primer_mensaje");
       return (f && f[0]) || null;
     },
 

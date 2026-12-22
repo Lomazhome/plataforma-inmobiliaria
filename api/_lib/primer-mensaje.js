@@ -26,6 +26,13 @@
 
 const PLANTILLA = "primer_mensaje_interesado";
 const PLANTILLA_VIDEO = "primer_mensaje_interesado_video";
+// Cuando ya hay una visita agendada en ese inmueble (regla de Salomón del 18 dic 2026: sumar gente a
+// esa misma hora). Propuestas el 22 dic 2026; solo se usan cuando Meta las aprueba:
+//   «Hola {{1}}, te saluda LoMaz Home. Recibimos tu mensaje por {{2}} en {{3}}. Ya tenemos visita
+//    programada el {{4}}, ¿te sumas? Si no alcanzas, cuéntanos si te queda mejor entre semana o el
+//    fin de semana.» (+ botón «Ver el video» en la versión _video)
+const PLANTILLA_VISITA = "primer_mensaje_visita";
+const PLANTILLA_VISITA_VIDEO = "primer_mensaje_visita_video";
 
 const PORTALES = { metrocuadrado: "Metrocuadrado", fincaraiz: "Finca Raíz", ciencuadras: "Ciencuadras", properati: "Properati", marketplace: "Facebook Marketplace", facebook: "Facebook", instagram: "Instagram", tiktok: "TikTok" };
 const FEMENINOS = /^(casa|oficina|bodega|finca|habitaci[oó]n|casa-lote|casalote|parcela|cabaña)/i;
@@ -68,8 +75,27 @@ function portalEnFrase(c){
   return PORTALES[k] || "nuestra página";
 }
 
-function textoDe(nombre, inmueble, portal){
-  return "Hola " + nombre + ", te saluda LoMaz Home. Recibimos tu mensaje por " + inmueble + " en " + portal + ".\n\n¿Te queda mejor visitarlo entre semana o el fin de semana?";
+function textoDe(nombre, inmueble, portal, visita){
+  const base = "Hola " + nombre + ", te saluda LoMaz Home. Recibimos tu mensaje por " + inmueble + " en " + portal + ".\n\n";
+  if(visita) return base + "Ya tenemos visita programada el " + visita + ", ¿te sumas? Si no alcanzas, cuéntanos si te queda mejor entre semana o el fin de semana.";
+  return base + "¿Te queda mejor visitarlo entre semana o el fin de semana?";
+}
+
+// La rutina de portales deja escrito un primer mensaje (contactos.primer_mensaje) que ya mira el
+// calendario: de ahí salen el inmueble («el apartaestudio en arriendo en El Redil») cuando no está
+// enlazado, y la visita ya agendada («martes 22 a las 2:00 p. m.»). «Hoy» o «mañana» se quitan,
+// porque el mensaje puede salir otro día.
+const DIA = "(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)";
+const RE_VISITA = new RegExp("visita(?: programada)?(?: el| para el)? ((?:hoy |mañana |pasado mañana )?(?:" + DIA + " )?\\d{1,2}(?: de [a-záéíóú]+)? a las \\d{1,2}(?::\\d{2})?\\s*(?:a\\.\\s?m\\.|p\\.\\s?m\\.|am|pm))", "i");
+function visitaDeGuion(t){
+  const m = String(t || "").replace(/\s+/g, " ").match(RE_VISITA);
+  if(!m) return null;
+  const v = m[1].replace(/^(hoy|pasado mañana|mañana)\s+/i, "").trim();
+  return new RegExp("^" + DIA, "i").test(v) ? v : null; // sin el día de la semana queda ambiguo
+}
+function inmuebleDeGuion(t){
+  const m = String(t || "").replace(/\s+/g, " ").match(/por ((?:el|la) [^.?!,]{3,80}?) que viste en/i);
+  return m ? m[1].trim() : null;
 }
 
 // dep: { repo, enviarWhatsapp(destino, salidas), ahora() }
@@ -99,11 +125,16 @@ function crearPrimerMensaje(dep){
     if(!p && !sistema) return fallo(404, "No encontré el inmueble de este lead.", "sin_ficha");
 
     const nombre = primerNombre(c.nombre) || "qué tal";
-    const inmueble = inmuebleEnFrase(p);
+    const inmueble = p ? inmuebleEnFrase(p) : (inmuebleDeGuion(c.primer_mensaje) || inmuebleEnFrase(null));
     const portal = portalEnFrase(c);
     const video = p ? idYoutube(p.video_url) : null;
-    const plantilla = video ? PLANTILLA_VIDEO : PLANTILLA;
-    const salida = { tipo: "plantilla", nombre: plantilla, idioma: "es", parametros: [nombre, inmueble, portal] };
+    let visita = visitaDeGuion(c.primer_mensaje);
+    let plantilla = video ? PLANTILLA_VIDEO : PLANTILLA;
+    if(visita && dep.plantillaAprobada && await dep.plantillaAprobada(video ? PLANTILLA_VISITA_VIDEO : PLANTILLA_VISITA)) plantilla = video ? PLANTILLA_VISITA_VIDEO : PLANTILLA_VISITA;
+    else visita = null;
+    const parametros = [nombre, inmueble, portal];
+    if(visita) parametros.push(visita);
+    const salida = { tipo: "plantilla", nombre: plantilla, idioma: "es", parametros: parametros };
     if(video) salida.boton = video;
 
     let wamid = null;
@@ -119,7 +150,7 @@ function crearPrimerMensaje(dep){
     }
 
     // Ya salió: si falla guardarlo, no se devuelve error (reintentar lo enviaría dos veces).
-    const texto = textoDe(nombre, inmueble, portal) + (video ? "\n\n[Botón: Ver el video]" : "");
+    const texto = textoDe(nombre, inmueble, portal, visita) + (video ? "\n\n[Botón: Ver el video]" : "");
     let aviso = null, conversacionId = null;
     try{
       await repo.anotarContacto(c.id, sistema ? "Lomi le escribió el primer mensaje por WhatsApp (automático)." : "Se le envió el primer mensaje por la línea de Lomi (WhatsApp).",
@@ -141,4 +172,4 @@ function crearPrimerMensaje(dep){
   };
 }
 
-module.exports = { crearPrimerMensaje, idYoutube, inmuebleEnFrase, portalEnFrase, primerNombre, celular, textoDe, PLANTILLA, PLANTILLA_VIDEO };
+module.exports = { crearPrimerMensaje, idYoutube, inmuebleEnFrase, portalEnFrase, primerNombre, celular, textoDe, visitaDeGuion, inmuebleDeGuion, PLANTILLA, PLANTILLA_VIDEO, PLANTILLA_VISITA, PLANTILLA_VISITA_VIDEO };

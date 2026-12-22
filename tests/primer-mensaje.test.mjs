@@ -31,7 +31,7 @@ function armar(op){
   };
   const enviados = [];
   const enviarWhatsapp = op.enviarWhatsapp || (async (destino, salidas) => { enviados.push({ destino, salidas }); });
-  return { st, enviados, enviar: crearPrimerMensaje({ repo, enviarWhatsapp, ahora: () => AHORA }) };
+  return { st, enviados, enviar: crearPrimerMensaje({ repo, enviarWhatsapp, ahora: () => AHORA, plantillaAprobada: op.plantillaAprobada }) };
 }
 
 test("envía la plantilla con video, abre la conversación con el inmueble y lo anota", async () => {
@@ -114,4 +114,43 @@ test("automático (sistema): sin usuario y sin inmueble enlazado dice «el inmue
   assert.equal(st.avisos[0].datos.por, "auto");
   assert.equal(st.msgs[0].herramienta_usada, "auto:primer_mensaje");
   assert.equal(st.convs[0].propiedad_actual_id, undefined);
+});
+
+test("usa el guion de la rutina: inmueble sin enlazar y visita ya agendada (solo si Meta aprobó la plantilla)", async () => {
+  const { visitaDeGuion, inmuebleDeGuion } = require("../api/_lib/primer-mensaje.js");
+  const guion = "Hola Brayan, te escribimos de LoMaz Home por el apartaestudio en arriendo en El Redil que viste en Metrocuadrado. Ya tenemos visita mañana miércoles 23 a las 10:00 a. m., ¿te sumas?";
+  assert.equal(visitaDeGuion(guion), "miércoles 23 a las 10:00 a. m.");
+  assert.equal(inmuebleDeGuion(guion), "el apartaestudio en arriendo en El Redil");
+  assert.equal(visitaDeGuion("Ya tenemos visita mañana a las 2:00 p. m."), null);
+
+  for(const aprobada of [false, true]){
+    const enviados = [];
+    const { enviar } = armar({ contacto: { propiedad_id: null, primer_mensaje: guion }, inmueble: null, enviarWhatsapp: async (d, s) => { enviados.push(s[0]); return ["w"]; } });
+    const r = await enviar({ sistema: true, contactoId: CID });
+    assert.equal(r.ok, true);
+    assert.equal(enviados[0].parametros[1], "el apartaestudio en arriendo en El Redil");
+    assert.equal(enviados[0].nombre, "primer_mensaje_interesado");
+  }
+});
+
+test("con la plantilla de visita aprobada invita a la visita ya agendada", async () => {
+  const enviados = [];
+  const guion = "Hola Juan, te escribimos de LoMaz Home por el apartamento que viste en Metrocuadrado. Ya tenemos visita mañana martes 22 a las 2:00 p. m., ¿te sumas?";
+  const { st, enviar } = armar({ contacto: { primer_mensaje: guion }, plantillaAprobada: async (n) => n === "primer_mensaje_visita_video", enviarWhatsapp: async (d, s) => { enviados.push(s[0]); return ["w"]; } });
+  const r = await enviar({ sistema: true, contactoId: CID });
+  assert.equal(r.ok, true);
+  assert.equal(enviados[0].nombre, "primer_mensaje_visita_video");
+  assert.deepEqual(enviados[0].parametros, ["María", "el apartamento en Mazurén", "Metrocuadrado", "martes 22 a las 2:00 p. m."]);
+  assert.match(st.msgs[0].contenido, /Ya tenemos visita programada el martes 22 a las 2:00 p\. m\., ¿te sumas\?/);
+});
+
+test("Lomi no le contesta al saludo automático de otro negocio justo después del primer mensaje", () => {
+  const { interno } = require("../api/_lib/agente-mensajeria.js");
+  const ahora = new Date("2026-12-22T01:10:30Z").getTime();
+  const hist = [{ direccion: "salida", tipo: "plantilla", created_at: "2026-12-22T01:10:14Z" }, { direccion: "entrada", tipo: "texto", created_at: "2026-12-22T01:10:25Z" }];
+  const auto = [{ contenido: "Bienvenido(a) a Interior Planner. Gracias por contactarnos. Te responderemos muy pronto." }];
+  assert.equal(interno.esAutorespuesta(auto, hist, ahora), true);
+  assert.equal(interno.esAutorespuesta([{ contenido: "Hola, sí me interesa, ¿cuánto vale la administración?" }], hist, ahora), false);
+  assert.equal(interno.esAutorespuesta(auto, hist, ahora + 10 * 60 * 1000), false);
+  assert.equal(interno.esAutorespuesta(auto, hist.concat([{ direccion: "salida", tipo: "texto", created_at: "2026-12-22T01:10:28Z" }]), ahora), false);
 });

@@ -180,6 +180,19 @@ function respuestaAutorizacion(texto){
 
 /* ============================== Herramientas para Claude ============================== */
 
+// Respuesta automática de otro negocio (su saludo de WhatsApp Business) justo después de nuestro
+// primer mensaje: no es el cliente hablando, así que Lomi no le contesta. Caso real del 21 dic 2026.
+const AUTORESPUESTA = /(te responderemos|responderemos (a la )?(brevedad|pronto|lo antes)|mensaje autom[aá]tico|respuesta autom[aá]tica|horario de atenci[oó]n|bienvenid[oa](\(a\))? a |gracias por (contactarnos|comunicarte con nosotros|escribirnos))/i;
+function esAutorespuesta(pendientes, historial, ahoraMs){
+  const textos = (pendientes || []).map(function(m){ return String(m.contenido || ""); });
+  if(!textos.length || !textos.every(function(t){ return AUTORESPUESTA.test(t); })) return false;
+  const salidas = (historial || []).filter(function(m){ return m.direccion === "salida"; });
+  const ultima = salidas[salidas.length - 1];
+  if(!ultima || ultima.tipo !== "plantilla") return false;
+  if(salidas.some(function(m){ return m.tipo !== "plantilla"; })) return false; // ya hubo conversación
+  return ahoraMs - new Date(ultima.created_at).getTime() <= 3 * 60 * 1000;
+}
+
 const HERRAMIENTAS = [
   {
     name: "buscar_inmuebles",
@@ -289,6 +302,8 @@ function crearAgente(dep){
     await repo.marcarProcesados(idsPendientes);
 
     if(conv.atendido_por === "humano") return { humano: true, salidas: [], conversacion: conv };
+    if(pendientes.length && pendientes.every(function(m){ return AUTORESPUESTA.test(String(m.contenido || "")); }) &&
+       esAutorespuesta(pendientes, await repo.historial(conv.id, 10), ahora().getTime())) return { autorespuesta: true, salidas: [], conversacion: conv };
 
     const res = await responder(conv, pendientes, entrada, config);
     // El CRM nunca frena la respuesta al cliente: si falla, queda la alerta y se reintenta en el siguiente mensaje.
@@ -692,5 +707,5 @@ function crearAgente(dep){
 
 module.exports = {
   crearAgente: crearAgente,
-  interno: { formatoChat: formatoChat, montos: montos, montosCliente: montosCliente, montoPermitido: montoPermitido, idEnTexto: idEnTexto, precioTexto: precioTexto, fichaParaModelo: fichaParaModelo, elegirCorrecciones: elegirCorrecciones, partirEnMensajes: partirEnMensajes, HERRAMIENTAS: HERRAMIENTAS }
+  interno: { formatoChat: formatoChat, montos: montos, montosCliente: montosCliente, montoPermitido: montoPermitido, idEnTexto: idEnTexto, precioTexto: precioTexto, fichaParaModelo: fichaParaModelo, elegirCorrecciones: elegirCorrecciones, esAutorespuesta: esAutorespuesta, partirEnMensajes: partirEnMensajes, HERRAMIENTAS: HERRAMIENTAS }
 };
