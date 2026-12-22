@@ -60,8 +60,11 @@ function crearRevisorPlantillas(opciones){
   };
 }
 
-// Aviso a Angélica cuando a un lead no se le puede escribir por WhatsApp. Una vez por contacto.
-// dep: { repo, enviarWhatsapp, angelicaId }
+// Cuando a un lead no se le puede escribir por WhatsApp, el lead va al asesor del inmueble (regla de
+// Salomón del 22 dic 2026: cada lead a su asesor) y Angélica recibe el aviso de a quién se le pasó,
+// con un botón que abre el recorrido del lead en Seguimiento. Sin asesor en el inmueble, va a Angélica.
+// Una vez por contacto. dep: { repo, enviarWhatsapp, angelicaId }
+const PLANTILLA_ANGELICA = "lead_lomi_angelica";
 function crearAvisoSinWhatsapp(dep){
   const repo = dep.repo;
   const angelicaId = dep.angelicaId || ANGELICA_ID;
@@ -77,19 +80,37 @@ function crearAvisoSinWhatsapp(dep){
     const telefono = limpio(c.telefono, 30) || "sin celular";
     const cliente = limpio(c.nombre, 80) || "Cliente sin nombre";
 
-    const angelica = await repo.asesor(angelicaId);
-    const numero = avisoAsesor.celular(angelica && angelica.telefono);
-    let salio = false;
+    let asesorId = (ficha && ficha.asesor_id) || angelicaId;
+    let asesor = await repo.asesor(asesorId);
+    if(!asesor){ asesorId = angelicaId; asesor = await repo.asesor(angelicaId); }
+    const esAngelica = asesorId === angelicaId;
+    const nombreAsesor = esAngelica ? "Angélica" : (limpio(asesor && asesor.nombre_completo, 80).split(" ")[0] || "el asesor");
+    if(!esAngelica && repo.actualizarContacto){
+      try{ await repo.actualizarContacto(c.id, { asesor_id: asesorId }); }catch(e){ console.error("primeros-auto asesor:", String(e && e.message || "").slice(0, 80)); }
+    }
+
+    const canales = [];
+    const numero = avisoAsesor.celular(asesor && asesor.telefono);
     if(numero){
       try{
         await dep.enviarWhatsapp(numero, [{ tipo: "plantilla", nombre: PLANTILLA_AVISO, idioma: "es", parametros: [cliente, titulo, motivo, resumen, telefono], boton: String(c.id) }]);
-        salio = true;
+        canales.push("WhatsApp a " + nombreAsesor);
       }catch(e){ console.error("primeros-auto aviso:", String(e && e.message || "").slice(0, 120)); }
     }
+    if(!esAngelica){
+      const angelica = await repo.asesor(angelicaId);
+      const numAng = avisoAsesor.celular(angelica && angelica.telefono);
+      if(numAng){
+        try{
+          await dep.enviarWhatsapp(numAng, [{ tipo: "plantilla", nombre: PLANTILLA_ANGELICA, idioma: "es", parametros: [cliente, titulo, motivo, nombreAsesor], boton: "r-" + c.id }]);
+          canales.push("WhatsApp a Angélica");
+        }catch(e){ console.error("primeros-auto aviso angélica:", String(e && e.message || "").slice(0, 120)); }
+      }
+    }
     await repo.anotarContacto(c.id,
-      "Lomi no pudo escribirle por WhatsApp (" + motivo + "). " + (salio ? "Se le avisó a Angélica por WhatsApp para que lo contacte." : "Queda en Contactos para que Angélica lo contacte."),
-      { aviso: "sin_whatsapp", motivo: motivo, avisado: salio });
-    return salio;
+      "Lomi no pudo escribirle por WhatsApp (" + motivo + "). Se le pasó a " + nombreAsesor + (canales.length ? ". Avisos: " + canales.join(", ") + "." : ", pero ningún aviso salió; hay que contactarlo desde Contactos."),
+      { aviso: "sin_whatsapp", motivo: motivo, avisado: canales.length > 0, asesor_id: asesorId });
+    return canales.length > 0;
   };
 }
 

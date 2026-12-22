@@ -131,3 +131,25 @@ test("WhatsApp: el envío devuelve el id de Meta y se leen los avisos de entrega
   ] } }] }] });
   assert.deepEqual(f, [{ idMensaje: "wamid.Z", destino: "573001112233", codigo: 131026 }]);
 });
+
+test("sin WhatsApp: el lead va al asesor del inmueble y Angélica recibe el aviso con el recorrido", async () => {
+  const { crearAvisoSinWhatsapp } = require("../api/_lib/primeros-auto.js");
+  const enviados = [], notas = [], cambios = [];
+  const repo = {
+    async avisoYaEnviado(){ return false; },
+    async inmueble(){ return { id: 36, titulo: "Apto Lyon I", asesor_id: "salo" }; },
+    async asesor(id){ return id === "salo" ? { id, nombre_completo: "Salomón Mazabell Torres Barrera", telefono: "3224141474" } : { id, nombre_completo: "Angélica", telefono: "3003300343" }; },
+    async actualizarContacto(id, c){ cambios.push(c); },
+    async anotarContacto(id, texto, datos){ notas.push({ texto, datos }); }
+  };
+  const avisar = crearAvisoSinWhatsapp({ repo, enviarWhatsapp: async (d, s) => { enviados.push({ d, s: s[0] }); } });
+  await avisar({ id: "c9", nombre: "Dayana Lemus", telefono: "3102932423", propiedad_id: "36", canal: "fincaraiz" }, "WhatsApp no le entregó el mensaje de Lomi");
+  assert.equal(enviados[0].d, "573224141474");
+  assert.equal(enviados[0].s.nombre, "lead_lomi_asesor");
+  assert.equal(enviados[1].d, "573003300343");
+  assert.equal(enviados[1].s.nombre, "lead_lomi_angelica");
+  assert.equal(enviados[1].s.parametros[3], "Salomón");
+  assert.equal(enviados[1].s.boton, "r-c9");
+  assert.deepEqual(cambios[0], { asesor_id: "salo" });
+  assert.match(notas[0].texto, /Se le pasó a Salomón/);
+});

@@ -103,7 +103,9 @@ const SKEY=atob("ZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5LmV5SnBjM01pT2l
 const sb=window.supabase.createClient(SURL,SKEY);
 // Si llegó desde el aviso de un contacto nuevo, al ingresar vuelve a ese contacto (solo acepta un id).
 const _cid=new URLSearchParams(location.search).get("contacto")||"";
-const DESTINO=/^[0-9a-f-]{36}$/i.test(_cid)?"contactos.html?id="+_cid:"dashboard.html";
+// «r-<id>» (aviso a Angélica): abre el recorrido de ese lead en Seguimiento.
+const _rec=_cid.match(/^r-([0-9a-f-]{36})$/i);
+const DESTINO=_rec?"seguimiento.html?id="+_rec[1]:(/^[0-9a-f-]{36}$/i.test(_cid)?"contactos.html?id="+_cid:"dashboard.html");
 (async()=>{const{data:{session}}=await sb.auth.getSession();if(session){window.location.href=DESTINO;return;}})();
 async function login(){
 const email=document.getElementById("email").value.trim();

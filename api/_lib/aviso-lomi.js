@@ -67,7 +67,7 @@ function crearAvisoLomi(dep){
     // 2) A Angélica, para que esté enterada (si no fue ella la que recibió el lead).
     const numAngelica = celular(angelica && angelica.telefono);
     if(numAngelica && asesorId !== angelicaId){
-      intentos.push(dep.enviarWhatsapp(numAngelica, [{ tipo: "plantilla", nombre: PLANTILLA_ANGELICA, idioma: "es", parametros: [cliente, titulo, motivo, nombreAsesor], boton: enlace || "-" }])
+      intentos.push(dep.enviarWhatsapp(numAngelica, [{ tipo: "plantilla", nombre: PLANTILLA_ANGELICA, idioma: "es", parametros: [cliente, titulo, motivo, nombreAsesor], boton: enlace ? "r-" + enlace : "-" }]) // abre el recorrido del lead en Seguimiento
         .then(function(){ canales.push("WhatsApp a Angélica"); }));
     }
 
