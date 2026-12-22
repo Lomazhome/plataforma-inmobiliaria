@@ -20,10 +20,12 @@ function primerNombre(n){
 
 function datosDeFicha(p){
   if(!p) return "Sin inmueble identificado.";
-  // Solo datos que no se prestan a confusión: un 0 o un «no» por defecto en la ficha no se toma como
-  // respuesta (por ejemplo, administración 0 puede ser «incluida» o «sin dato»), así que no se pasan.
+  // La descripción y las características que escribió el equipo son la fuente: los campos sueltos en
+  // 0 o «no» suelen ser valores por defecto (por ejemplo, administración 0 o mascotas «no» en Lyon I,
+  // cuya descripción dice que el canon incluye la administración y que se aceptan mascotas).
   const admin = Number(p.precio_admin || p.administracion || 0);
-  const d = { titulo: p.titulo, barrio: p.barrio, negocio: p.tipo_negocio, precio: p.precio, habitaciones: p.habitaciones, banos: p.banos, area: p.area_construida || p.area_privada || null, piso: p.piso };
+  const d = { titulo: p.titulo, barrio: p.barrio, negocio: p.tipo_negocio, precio: p.precio, habitaciones: p.habitaciones, banos: p.banos, area: p.area_construida || p.area_privada || null, piso: p.piso,
+    descripcion: limpio(p.descripcion, 1500) || null, caracteristicas: Array.isArray(p.caracteristicas) ? p.caracteristicas.slice(0, 30) : null };
   if(admin > 0) d.administracion_mensual = admin;
   return JSON.stringify(d);
 }
@@ -35,7 +37,7 @@ const SISTEMA = [
   "- Empieza saludando al cliente por su primer nombre y presentando al asesor así: «soy {nombre del asesor}, asesor de LoMaz Home».",
   "- Sigue el hilo: di en pocas palabras que Lomi te pasó su solicitud y retoma lo que el cliente pidió (por ejemplo, la visita del día que dijo).",
   "- Si el cliente pidió visitar un día sin hora, pregúntale qué hora le queda mejor ese día, en la mañana o en la tarde. No propongas tú horas concretas.",
-  "- Si quedaron preguntas sin responder (administración, mascotas, etc.), respóndelas solo si el dato aparece en la ficha del inmueble que te paso; si no aparece, di que se lo confirmas. Nunca deduzcas que la administración está incluida.",
+  "- Si el cliente hizo preguntas que Lomi no respondió o dejó dudosas (administración, mascotas, parqueadero, etc.), respóndelas de una vez si la descripción o las características de la ficha lo dicen claramente (por ejemplo, «el canon incluye la administración», «se aceptan mascotas»). Si la ficha no lo dice, di que se lo confirmas. Nunca lo deduzcas de un campo en 0.",
   "- No inventes precios, fechas, horas, direcciones ni datos del inmueble. Nunca des torre ni número de apartamento.",
   "- Devuelve solo el texto del mensaje, sin comillas."
 ].join("\n");
