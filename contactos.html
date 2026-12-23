@@ -93,6 +93,7 @@ button{font-family:var(--sans)}
 
 /* HOY */
 .hoy-sec{margin-bottom:1.6rem}
+.asesor-bar{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin:0 0 .8rem}.asesor-bar label{font-weight:700;font-size:.9rem}.asesor-bar select{width:auto;min-width:220px;min-height:42px}
 .hoy-sec h3{font-family:var(--serif);font-size:1.35rem;font-weight:500;color:#fff;margin-bottom:.7rem;display:flex;align-items:center;gap:.5rem}
 .hoy-sec h3 .n{font-family:var(--sans);font-size:.72rem;background:var(--gold);color:var(--navy);border-radius:999px;padding:.15rem .55rem;font-weight:700}
 .hoy-sec .sub{font-size:.82rem;color:var(--txt-soft);margin:-.4rem 0 .8rem}
@@ -247,10 +248,13 @@ function lhInstalarApp(){var e=window.__lhInstalar;if(!e)return;e.prompt();e.use
   </div>
   <div id="aviso"></div>
 
+  <!-- Filtro por asesor (Salomón, 22 dic 2026): Angélica escoge un asesor y ve solo sus leads en todas las pestañas. -->
+  <div class="asesor-bar"><label for="fAsesorC">Asesor</label><select class="inp" id="fAsesorC" onchange="cambiarAsesor(this.value)"><option value="">Todos los asesores</option></select><span class="hint" id="asesorHint"></span></div>
   <div class="tabs" id="tabs">
     <button class="tab" data-v="nuevos" onclick="verTab('nuevos')"><i class=lzi data-i=chat></i> Nuevos <span class="n" id="nNuevos">0</span></button>
     <button class="tab" data-v="atendidos" onclick="verTab('atendidos')"><i class=lzi data-i=ok></i> Atendidos <span class="n" id="nAtendidos">0</span></button>
     <button class="tab active" data-v="hoy" onclick="verTab('hoy')"><i class=lzi data-i=reloj></i> Hoy <span class="n" id="nHoy">0</span></button>
+    <button class="tab" data-v="pendientes" onclick="verTab('pendientes')"><i class=lzi data-i=campana></i> Pendientes <span class="n" id="nPend">0</span></button>
     <button class="tab" data-v="todos" onclick="verTab('todos')"><i class=lzi data-i=personas></i> Todos <span class="n" id="nTodos">0</span></button>
     <button class="tab" data-v="agenda" onclick="verTab('agenda')"><i class=lzi data-i=calendario></i> Agenda</button>
     <button class="tab" data-v="numeros" onclick="verTab('numeros')"><i class=lzi data-i=grafica></i> Números</button>
@@ -263,8 +267,11 @@ function lhInstalarApp(){var e=window.__lhInstalar;if(!e)return;e.prompt();e.use
   <!-- ATENDIDOS: ya se les escribió -->
   <div class="view" id="vAtendidos"><div id="atendidosCont"><div class="empty">Cargando...</div></div></div>
 
-  <!-- HOY -->
-  <div class="view active" id="vHoy"><div id="hoyCont"><div class="empty">Cargando...</div></div></div>
+  <!-- HOY: todo lo que llegó hoy (día de Bogotá), nuevos y atendidos. Mañana empieza en cero. -->
+  <div class="view active" id="vHoy"><div id="llegaronCont"><div class="empty">Cargando...</div></div></div>
+
+  <!-- PENDIENTES: lo que vence hoy o está atrasado (antes estaba en «Hoy») -->
+  <div class="view" id="vPendientes"><div id="hoyCont"><div class="empty">Cargando...</div></div></div>
 
   <!-- TODOS -->
   <div class="view" id="vTodos">
@@ -444,7 +451,9 @@ const CANALES={formulario_portada:'formulario de la portada',formulario_contacto
 /* ---------- Estado ---------- */
 // Contactos que se muestran: desde el 17 dic 2026, cuando arrancó la bandeja (pedido de Salomón, 18 dic).
 const INICIO_CRM='2026-12-17T05:00:00Z';
-let CALL=[], VER_ANT=false, AGENDA={};
+let CALL=[], VER_ANT=false, AGENDA={}, ASESOR='';
+try{ASESOR=localStorage.getItem('lhContactosAsesor')||'';}catch(e){}
+function baseC(){const b=VER_ANT?CALL:CALL.filter(desdeInicio);return ASESOR?b.filter(c=>ASESOR==='ninguno'?!c.asesor_id:c.asesor_id===ASESOR):b;}
 let uid=null, yo={nombre:'',admin:false}, C=[], S=[], Z=[], P=[], USERS={}, cur=null, curActs=[], filtroTipo='', filtroEtapa='activos', agSel=null;
 
 /* ---------- Utilidades ---------- */
@@ -546,7 +555,7 @@ async function cargarTodo(){
     sb.from('propiedad_agenda').select('propiedad_id,agenda_visitas')
   ]);
   if(rc.error){ mostrarErrorTabla(rc.error); return; }
-  CALL=rc.data||[]; C=VER_ANT?CALL:CALL.filter(desdeInicio); S=rs.data||[];
+  CALL=rc.data||[]; C=baseC(); S=rs.data||[];
   AGENDA={};((ra&&ra.data)||[]).forEach(a=>{if(a.agenda_visitas)AGENDA[String(a.propiedad_id)]=a.agenda_visitas;}); P=rp.data||[]; Z=rz.data||[];
   (ru.data||[]).forEach(u=>USERS[u.id]=u.nombre_completo||'');
   if(!USERS[uid]) USERS[uid]=yo.nombre;
@@ -565,7 +574,7 @@ let PS={};
 async function cargarPasos(){
   const R=window.LomazRecorrido;if(!R)return;
   try{
-    if(!document.getElementById('cssPasos'))document.head.insertAdjacentHTML('beforeend','<style id="cssPasos">'+R.CSS_PASOS+'.lp-ver{display:inline-block;margin-top:.35rem;font-size:.82rem;color:var(--gold,#c9a96e);font-weight:700;text-decoration:none}</style>');
+    if(!document.getElementById('cssPasos'))document.head.insertAdjacentHTML('beforeend','<style id="cssPasos">'+R.CSS_PASOS+R.CSS_ANOTAR+'.lp-ver{display:inline-block;margin-top:.35rem;font-size:.82rem;color:var(--gold,#c9a96e);font-weight:700;text-decoration:none}</style>');
     const lista=CALL.filter(c=>c.created_at>=R.INICIO_CRM&&c.tipo!=='propietario');
     const ids=lista.map(c=>c.id);
     const lotes=async(arr,n,f)=>{let out=[];for(let i=0;i<arr.length;i+=n){const r=await f(arr.slice(i,i+n));if(r.error)throw r.error;out=out.concat(r.data||[]);}return out;};
@@ -587,7 +596,7 @@ function pasosDe(c){
   return LomazRecorrido.htmlPasos(r,esc)+'<a class="lp-ver" href="seguimiento.html?id='+encodeURIComponent(c.id)+'" onclick="event.stopPropagation()">Ver estado del lead →</a>';
 }
 let tabRestaurada=false;
-function pintarTodo(){ pintarChips(); pintarLista(); pintarNuevos(); pintarAtendidos(); pintarHoy(); pintarAgenda(); pintarNumeros(); llenarSelects(); $('nTodos').textContent=C.filter(activo).length;
+function pintarTodo(){ pintarAsesores(); pintarLlegaron(); pintarChips(); pintarLista(); pintarNuevos(); pintarAtendidos(); pintarHoy(); pintarAgenda(); pintarNumeros(); llenarSelects(); $('nTodos').textContent=C.filter(activo).length;
   if(!tabRestaurada){tabRestaurada=true;let v=null;try{v=localStorage.getItem('lhContactosTab');}catch(e){}if(v&&$('v'+v.charAt(0).toUpperCase()+v.slice(1)))verTab(v);} }
 
 /* ---------- Pestañas ---------- */
@@ -637,9 +646,9 @@ function pintarAtendidos(){
 function pintarHoy(){
   const t=tareasHoy();
   const total=t.nuevos.length+t.segs.length+t.acciones.length+t.citas.length;
-  $('nHoy').textContent=total;
+  $('nPend').textContent=total;
   let h='';
-  if(!total) h+='<div class="okday"><b>Todo al día </b>No tienes nada pendiente para hoy.</div>';
+  if(!total) h+='<div class="okday"><b>Todo al día </b>No hay nada pendiente para hoy.</div>';
   if(t.nuevos.length){
     h+='<div class="hoy-sec"><h3>Nuevos sin contactar <span class="n">'+t.nuevos.length+'</span></h3><p class="sub">Escríbeles ya: el primer mensaje rápido es lo que más convierte.</p>';
     t.nuevos.forEach(c=>{h+=htmlNuevo(c);});h+='</div>';
@@ -820,7 +829,26 @@ function pieAntiguos(){
   const n=CALL.filter(c=>!desdeInicio(c)).length;if(!n)return '';
   return '<div class="hint" style="grid-column:1/-1;text-align:center;margin-top:.6rem"><a href="#" onclick="verAntiguos();return false" style="color:var(--gold)">'+(VER_ANT?'Ocultar los '+n+' contactos de antes del 17 de diciembre':'Ver '+n+' contacto'+(n!==1?'s':'')+' de antes del 17 de diciembre')+'</a></div>';
 }
-function verAntiguos(){VER_ANT=!VER_ANT;C=VER_ANT?CALL:CALL.filter(desdeInicio);pintarTodo();}
+function verAntiguos(){VER_ANT=!VER_ANT;C=baseC();pintarTodo();}
+function cambiarAsesor(v){ASESOR=v||'';try{localStorage.setItem('lhContactosAsesor',ASESOR);}catch(e){}C=baseC();pintarTodo();}
+function pintarAsesores(){
+  const sel=$('fAsesorC');if(!sel)return;const base=VER_ANT?CALL:CALL.filter(desdeInicio),n={};
+  base.forEach(c=>{const k=c.asesor_id||'ninguno';n[k]=(n[k]||0)+1;});
+  const ks=Object.keys(n).filter(k=>k!=='ninguno').sort((a,b)=>nombreUsuario(a).localeCompare(nombreUsuario(b)));
+  if(ASESOR&&!n[ASESOR]&&ASESOR!=='ninguno')ks.push(ASESOR);
+  sel.innerHTML='<option value="">Todos los asesores ('+base.length+')</option>'+ks.map(k=>'<option value="'+k+'"'+(ASESOR===k?' selected':'')+'>'+esc(nombreUsuario(k))+' ('+(n[k]||0)+')</option>').join('')+(n.ninguno?'<option value="ninguno"'+(ASESOR==='ninguno'?' selected':'')+'>Sin asesor ('+n.ninguno+')</option>':'');
+  $('asesorHint').textContent=ASESOR?'Estás viendo solo los leads de '+(ASESOR==='ninguno'?'nadie (sin asesor)':nombreUsuario(ASESOR))+'.':'';
+}
+/* Pestaña Hoy: todo lo que llegó hoy, día de Bogotá (Salomón, 22 dic 2026). */
+function bogotaDia(iso){const x=new Date(iso).getTime();return isNaN(x)?'':new Date(x-5*3600000).toISOString().slice(0,10);}
+function pintarLlegaron(){
+  const hoy=bogotaDia(new Date().toISOString());
+  const arr=C.filter(c=>bogotaDia(c.created_at)===hoy).sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
+  $('nHoy').textContent=arr.length;
+  const nuevos=arr.filter(c=>c.etapa==='nuevo').length;
+  $('llegaronCont').innerHTML=arr.length?'<div class="hoy-sec"><h3>Llegaron hoy <span class="n">'+arr.length+'</span></h3><p class="sub">'+(nuevos?nuevos+' sin contestar todavía. ':'')+'Toca uno para ver en qué va. Mañana esta lista empieza de nuevo; los de días anteriores están en «Atendidos» y «Todos».</p><div class="list">'+arr.map(tarjeta).join('')+'</div></div>'
+    :'<div class="okday"><b>Hoy todavía no ha llegado ningún lead</b>Cuando llegue uno, aparece aquí.</div>';
+}
 function urgencia(c){
   if(!activo(c))return -1000+(new Date(c.updated_at).getTime()/1e12);
   let u=0;const hoy=hoyISO();
@@ -927,6 +955,8 @@ function pintarFicha(){
     '<div class="ctc">'+(c.telefono?'<a class="w" href="'+waLink(c.telefono,'')+'" target="_blank" onclick="return whatsHilo(event,\''+c.id+'\')"><i class=lzi data-i=chat></i> WhatsApp</a><a href="tel:'+tel10(c.telefono)+'">'+esc(c.telefono)+'</a>':'<span class="hint">Sin teléfono</span>')+(c.email?'<a href="mailto:'+esc(c.email)+'"><i class=lzi data-i=correo></i> Correo</a>':'')+'</div>'+
     consentHTML(c)+'</div>';
   h+='<div class="fb">';
+  // Anotar con un clic lo que hizo el asesor (Salomón, 22 dic 2026)
+  if(window.LomazRecorrido&&c.tipo!=='propietario')h+=window.LomazRecorrido.htmlAnotar('anotarFicha',c.id);
   // Etapa
   h+='<div class="sec"><h4>Etapa <span>toca para cambiar</span></h4><div class="steps">'+ETAPAS.map((e,i)=>'<div class="step'+(i<idx&&c.etapa!=='perdido'?' done':'')+(c.etapa===e.k?' cur':'')+'" style="--ec:'+e.c+'" onclick="cambiarEtapa(\''+e.k+'\')"><span class="e">'+e.e+'</span><span class="l">'+e.n+'</span></div>').join('')+'</div><div class="step-hint">'+et.e+' '+esc(hintEt)+(c.etapa==='perdido'&&c.motivo_perdida?' <b>Motivo: '+esc(c.motivo_perdida)+'</b>':'')+(c.etapa==='cerrado'&&c.precio_final?' <b>'+money(c.precio_final)+'</b>':'')+'</div></div>';
   // Próxima acción
@@ -1012,6 +1042,19 @@ function pintarHistorial(){
   if(!curActs.length){ul.innerHTML='<li><span class="hint">Sin movimientos todavía.</span></li>';return;}
   pintarChat();
   ul.innerHTML=curActs.map(a=>'<li><span class="ic">'+(ICONOS[a.tipo]||'•')+'</span><div class="tx">'+esc(a.texto||'')+'<div class="dt">'+fechaHora(a.created_at)+(a.usuario_id?' · '+esc(primerNombre(nombreUsuario(a.usuario_id))):'')+'</div></div></li>').join('');
+}
+async function anotarFicha(id,k,btn){
+  const R=window.LomazRecorrido,a=R&&R.ANOTAR.find(x=>x.k===k);if(!a||!cur||cur.id!==id)return;
+  if(btn){btn.disabled=true;}
+  const {error}=await sb.from('contacto_actividades').insert([{contacto_id:id,usuario_id:uid,tipo:a.tipo,texto:a.texto,datos:{anotado:a.k}}]);
+  if(error){if(btn)btn.disabled=false;toast('No se pudo guardar: '+error.message);return;}
+  const upd={updated_at:new Date().toISOString()};
+  if((a.tipo==='whatsapp'||a.tipo==='llamada')&&cur.etapa==='nuevo')upd.etapa='contactado';
+  if(a.etapa==='cita'&&['nuevo','contactado'].includes(cur.etapa))upd.etapa='cita';
+  if(!cur.asesor_id)upd.asesor_id=uid;
+  await sb.from('contactos').update(upd).eq('id',id);
+  toast('Anotado: '+a.texto);
+  await refrescar(id);
 }
 async function agregarNota(txt,tipo){
   const inp=$('fNota');const t=(txt||(inp&&inp.value)||'').trim();if(!t||!cur)return;

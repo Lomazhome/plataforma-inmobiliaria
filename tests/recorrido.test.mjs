@@ -232,8 +232,10 @@ test("la página de seguimiento existe, carga el módulo, respeta el 17 dic y es
   assert.match(html, /\.gte\('created_at',\s*R\.INICIO_CRM\)/);
   assert.match(html, /<meta name="robots" content="noindex">/);
   assert.match(html, /lomaz-admin-nav\.js/);
-  // Solo lee: nada de insert, update ni delete en esta página
-  assert.doesNotMatch(html, /\.(insert|update|delete|upsert)\(/);
+  // Solo escribe los botones de un clic del asesor (una línea en el historial y la etapa); no borra nada
+  assert.doesNotMatch(html, /\.(delete|upsert)\(/);
+  assert.equal((html.match(/\.(insert|update)\(/g) || []).length, 2);
+  assert.match(html, /from\('contacto_actividades'\)\.insert\(/);
   assert.match(leer("lomaz-admin-nav.js"), /seguimiento\.html/);
   assert.match(leer("dashboard.html"), /href="seguimiento\.html"/);
   assert.match(leer("contactos.html"), /seguimiento\.html/);

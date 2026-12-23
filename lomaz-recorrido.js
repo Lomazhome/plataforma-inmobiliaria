@@ -390,7 +390,7 @@
   // Grupos para contar de un vistazo en qué va cada lead.
   var EN_QUE_VA = {
     sin_lomi: "Lomi no le ha escrito", esperando: "Esperando al cliente", sin_respuesta: "Sin respuesta",
-    con_lomi: "Hablando con Lomi", con_asesor: "Asesor sin escribirle", sin_cita: "Sin cita registrada",
+    con_lomi: "Hablando con Lomi", con_asesor: "Asesor sin escribirle", sin_cita: "Sin cita",
     con_cita: "Con cita", cerrado: "Cerrado", descartado: "Descartado"
   };
   // Cómo se nombra a cada quien en la línea (primer nombre; Angélica firma así, no «Maria»).
@@ -457,6 +457,10 @@
     if (c.etapa === "cerrado") marca(6, c.cerrado_at, "Negocio cerrado");
     else if (c.etapa === "perdido") { p[6].hecho = true; p[6].n = "Descartado"; p[6].perdido = true; p[6].detalle = texto(c.motivo_perdida || ""); }
 
+    // Si un paso de más adelante ya está hecho (p. ej. tiene cita en el calendario), los de antes que faltan
+    // se hicieron por fuera: el asesor lo atendió directo (llamada o su propio WhatsApp).
+    var ultimoHecho = -1; p.forEach(function (x, j) { if (x.hecho && j < 6) ultimoHecho = j; });
+    for (var g = 1; g < ultimoHecho; g++) if (!p[g].hecho && !p[g].salto) { p[g].salto = true; p[g].detalle = p[g].detalle || "Se hizo por fuera de Lomi: el asesor lo atendió directo"; }
     // Paso en que va: el primero sin hacer (los saltos cuentan como hechos).
     var i = 0; while (i < p.length && (p[i].hecho || p[i].salto)) i++;
     var grupo, razon;
@@ -474,9 +478,15 @@
       grupo = "con_lomi"; razon = viejo ? "El cliente habló con Lomi (último mensaje " + haceCorto(ultEntrada.created_at, ahora) + "), pero Lomi aún no se lo pasa al asesor."
                                         : "El cliente le contestó a Lomi " + haceCorto(entrada && entrada.created_at, ahora) + "; Lomi lo está filtrando."; }
     else if (i === 4) { grupo = "con_asesor"; razon = "Lomi se lo pasó a " + asesor + " " + haceCorto(p[3].at, ahora) + (p[3].entrega ? " (" + p[3].entrega + ")" : "") + "; " + asesor + " aún no le escribe."; }
-    else if (i === 5) { grupo = "sin_cita"; razon = (equipo ? asesor.charAt(0).toUpperCase() + asesor.slice(1) : "El equipo") + " ya le escribió" + (p[4].at ? " " + haceCorto(p[4].at, ahora) : "") + "; no hay cita registrada en Contactos."; }
+    else if (i === 5) { grupo = "sin_cita"; razon = (equipo ? asesor.charAt(0).toUpperCase() + asesor.slice(1) : "El equipo") + " ya le escribió" + (p[4].at ? " " + haceCorto(p[4].at, ahora) : "") + "; aún no tiene cita (ni en el calendario ni en Contactos)."; }
     else { grupo = "con_cita"; razon = "Tiene cita" + (cita ? " el " + p[5].detalle : "") + "; falta cerrar."; }
-    return { pasos: p, actual: i, grupo: grupo, grupoNombre: EN_QUE_VA[grupo], razon: razon, asesor: asesor };
+    // Última vez que alguien del equipo anotó o hizo algo con este lead (para «le falta anotar»).
+    var ultEq = msgs.filter(function (m) { return m.direccion === "salida" && /^equipo:/.test(m.herramienta_usada || ""); })
+      .concat(acts.filter(function (a) { return a.usuario_id; }))
+      .concat((d.segs || []).filter(function (s) { return s.hecho && s.hecho_por; }).map(function (s) { return { created_at: s.hecho_at }; }))
+      .map(function (x) { return t(x.created_at); }).filter(Boolean).sort(function (a, b) { return b - a; })[0] || null;
+    return { pasos: p, actual: i, grupo: grupo, grupoNombre: EN_QUE_VA[grupo], razon: razon, asesor: asesor,
+      ultimoEquipo: ultEq ? new Date(ultEq).toISOString() : null, cita: cita ? cita.fecha_hora : null };
   }
   // HTML de la línea (las páginas ponen el CSS de .lp). esc: la función de cada página para escapar texto.
   function htmlPasos(r, esc) {
@@ -543,7 +553,7 @@
       if (x.grupo === "descartado") r.descartados++;
       r.grupos[x.grupo] = (r.grupos[x.grupo] || 0) + 1;
       var a = x.asesor && x.asesor !== "el asesor" ? x.asesor.charAt(0).toUpperCase() + x.asesor.slice(1) : "Sin asesor";
-      var fa = r.asesores[a] || (r.asesores[a] = { nombre: a, leads: 0, sinEscribir: 0, sinCita: 0, conCita: 0 });
+      var fa = r.asesores[a] || (r.asesores[a] = { nombre: a, leads: 0, sinEscribir: 0, sinCita: 0, conCita: 0, faltaAnotar: 0 });
       fa.leads++;
       if (x.grupo === "con_asesor") fa.sinEscribir++;
       if (x.grupo === "sin_cita") fa.sinCita++;
@@ -558,12 +568,46 @@
       if (x.grupo === "con_asesor" && P[3].at && ahora - t(P[3].at) > 2 * HORA_MS) u = 1;
       else if (x.grupo === "con_lomi" && /aún no se lo pasa/.test(x.razon)) u = 2;
       else if (x.grupo === "sin_lomi" && t(c.created_at) >= t(INICIO_LOMI) && ahora - t(c.created_at) > 30 * 60000) u = 3;
+      // Le falta anotar en la plataforma (Salomón, 22 dic 2026): Angélica le pregunta al asesor; aquí no se le escribe a nadie.
+      var falta = faltaAnotar(x, ahora);
+      if (falta) { fa.faltaAnotar++; if (!u) { u = 4; x = Object.assign({}, x, { razon: falta }); } }
       if (u) r.atencion.push({ id: c.id, nombre: texto(c.nombre) || "Sin nombre", grupo: x.grupo, razon: x.razon, orden: u, desde: t((x.grupo === "con_asesor" ? P[3].at : null) || c.created_at) || 0 });
     });
     r.atencion.sort(function (a, b) { return a.orden - b.orden || a.desde - b.desde; });
     r.tiempos = { lomi: mediana(tLomi), respuesta: mediana(tResp), asesor: mediana(tAsesor) };
     return r;
   }
+  // Si el lead ya es del asesor y no hay nada anotado: 24 horas sin novedad, o la cita ya pasó y nadie dijo cómo le fue.
+  function faltaAnotar(x, ahora) {
+    if (!x || ["sin_cita", "con_cita"].indexOf(x.grupo) < 0) return "";
+    var ult = t(x.ultimoEquipo) || 0, ase = x.asesor && x.asesor !== "el asesor" ? x.asesor.charAt(0).toUpperCase() + x.asesor.slice(1) : "El asesor";
+    if (x.grupo === "con_cita") {
+      var tc = t(x.cita);
+      if (tc && ahora - tc > 3 * HORA_MS && ult < tc) return "La cita ya pasó y " + ase + " no ha anotado cómo le fue";
+      return "";
+    }
+    if (ahora - ult > 24 * HORA_MS) return ase + " no anota nada de este lead hace más de 24 horas";
+    return "";
+  }
+  // Botones de un clic para que el asesor anote lo que hizo (Salomón, 22 dic 2026). Cada uno guarda una línea
+  // en el historial del lead con quién y cuándo; el informe y la línea de 7 pasos la leen de ahí.
+  var ANOTAR = [
+    { k: "llame", n: "Lo llamé", i: "telefono", tipo: "llamada", texto: "Lo llamé" },
+    { k: "escribi", n: "Le escribí", i: "chat", tipo: "whatsapp", texto: "Le escribí por WhatsApp" },
+    { k: "no_contesta", n: "No contestó", i: "ojo-no", tipo: "nota", texto: "No contestó" },
+    { k: "agende", n: "Agendé cita", i: "calendario", tipo: "nota", texto: "Agendé una cita", etapa: "cita" },
+    { k: "visita", n: "Hicimos la visita", i: "casa", tipo: "cita", texto: "Hicimos la visita" },
+    { k: "opciones", n: "Le mandé otras opciones", i: "casa", tipo: "whatsapp", texto: "Le mandé otras opciones de inmuebles" },
+    { k: "no_interesa", n: "No le interesa", i: "papelera", tipo: "nota", texto: "Dijo que no le interesa" }
+  ];
+  function htmlAnotar(fn, id) {
+    return '<div class="an"><div class="an-t">¿Qué hiciste con este lead? <span>Un clic y queda anotado</span></div><div class="an-b">' +
+      ANOTAR.map(function (a) { return '<button type="button" class="an-btn" onclick="' + fn + "('" + id + "','" + a.k + "',this)\"><i class=lzi data-i=" + a.i + '></i> ' + a.n + '</button>'; }).join("") + '</div></div>';
+  }
+  var CSS_ANOTAR = ".an{margin:.6rem 0;padding:.7rem .8rem;border:1px solid rgba(201,169,110,.35);border-radius:12px;background:rgba(201,169,110,.06)}" +
+    ".an-t{font-weight:700;font-size:.9rem;margin-bottom:.5rem}.an-t span{font-weight:400;opacity:.7;font-size:.8rem;margin-left:.3rem}" +
+    ".an-b{display:flex;flex-wrap:wrap;gap:.4rem}.an-btn{display:inline-flex;align-items:center;gap:.3rem;min-height:40px;padding:.4rem .75rem;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.04);color:inherit;font:inherit;font-size:.85rem;cursor:pointer}" +
+    ".an-btn:hover{border-color:#c9a96e}.an-btn.ok{border-color:#3fb67f;color:#3fb67f}.an-btn[disabled]{opacity:.6;cursor:wait}";
   function pct(n, d) { return d ? Math.round(n * 100 / d) + " %" : "—"; }
   function htmlInforme(r, esc, op) {
     op = op || {};
@@ -588,7 +632,7 @@
     if (op.compacto) return h + '</div>';
     h += '<h4>Por qué no avanzan</h4><ul class="inf-por">' +
       [["esperando", "Lomi les escribió y aún no contestan"], ["sin_respuesta", "No contestaron los 2 mensajes de Lomi"], ["con_lomi", "Contestaron y siguen hablando con Lomi"],
-       ["con_asesor", "Lomi ya se los pasó y el asesor aún no les escribe"], ["sin_cita", "El asesor ya les escribió y no hay cita registrada en Contactos (las citas que solo están en el calendario no se ven aquí)"], ["sin_lomi", "Lomi todavía no les escribe"]]
+       ["con_asesor", "Lomi ya se los pasó y el asesor aún no les escribe"], ["sin_cita", "El asesor ya les escribió y aún no tienen cita"], ["sin_lomi", "Lomi todavía no les escribe"]]
         .filter(function (g) { return r.grupos[g[0]]; }).map(function (g) { return '<li><b>' + r.grupos[g[0]] + '</b> ' + esc(g[1]) + '</li>'; }).join("") +
       (r.sinWa ? '<li><b>' + r.sinWa + '</b> no tenían WhatsApp: Lomi no les pudo escribir y pasaron directo al asesor</li>' : '') +
       (r.descartados ? '<li><b>' + r.descartados + '</b> descartados</li>' : '') + '</ul>';
@@ -597,8 +641,8 @@
       '<li>Los clientes le contestan a Lomi en <b>' + esc(duracion(r.tiempos.respuesta)) + '</b></li>' +
       '<li>El asesor les escribe en <b>' + esc(duracion(r.tiempos.asesor)) + '</b> desde que Lomi se los pasa</li></ul>';
     var as = Object.keys(r.asesores).map(function (k) { return r.asesores[k]; }).sort(function (a, b) { return b.leads - a.leads; });
-    h += '<h4>Por asesor</h4><table class="inf-t"><tr><th>Asesor</th><th>Leads</th><th>Sin escribirles</th><th>Sin cita registrada</th><th>Con cita</th></tr>' +
-      as.map(function (a) { return '<tr><td>' + esc(a.nombre) + '</td><td>' + a.leads + '</td><td' + (a.sinEscribir ? ' class="inf-alerta"' : '') + '>' + a.sinEscribir + '</td><td>' + a.sinCita + '</td><td>' + a.conCita + '</td></tr>'; }).join("") + '</table>';
+    h += '<h4>Por asesor</h4><table class="inf-t"><tr><th>Asesor</th><th>Leads</th><th>Sin escribirles</th><th>Sin cita</th><th>Con cita</th><th>Le falta anotar</th></tr>' +
+      as.map(function (a) { return '<tr><td>' + esc(a.nombre) + '</td><td>' + a.leads + '</td><td' + (a.sinEscribir ? ' class="inf-alerta"' : '') + '>' + a.sinEscribir + '</td><td>' + a.sinCita + '</td><td>' + a.conCita + '</td><td' + (a.faltaAnotar ? ' class="inf-alerta"' : '') + '>' + a.faltaAnotar + '</td></tr>'; }).join("") + '</table>';
     var fs = Object.keys(r.fuentes).map(function (k) { return r.fuentes[k]; }).sort(function (a, b) { return b.leads - a.leads; });
     h += '<h4>Por dónde llegaron</h4><table class="inf-t"><tr><th>Fuente</th><th>Leads</th><th>Contestaron</th></tr>' +
       fs.map(function (f) { return '<tr><td>' + esc(f.nombre) + '</td><td>' + f.leads + '</td><td>' + pct(f.contestaron, f.leads) + '</td></tr>'; }).join("") + '</table>';
@@ -638,6 +682,7 @@
     negocioDe: negocioDe, negocioProp: negocioProp, filtrar: filtrar, conteoEstados: conteoEstados, porInmueble: porInmueble,
     indexar: indexar, datosDe: datosDe, ymd: ymd, fechaTxt: fechaTxt, etapaNombre: etapaNombre, texto: texto,
     PASOS: PASOS, EN_QUE_VA: EN_QUE_VA, pasos: pasos, htmlPasos: htmlPasos, CSS_PASOS: CSS_PASOS, hora: hora,
-    INICIO_LOMI: INICIO_LOMI, INICIO_INFORME: INICIO_INFORME, informe: informe, htmlInforme: htmlInforme, CSS_INFORME: CSS_INFORME, cargarInforme: cargarInforme, duracion: duracion
+    INICIO_LOMI: INICIO_LOMI, INICIO_INFORME: INICIO_INFORME, informe: informe, htmlInforme: htmlInforme, CSS_INFORME: CSS_INFORME, cargarInforme: cargarInforme, duracion: duracion,
+    ANOTAR: ANOTAR, htmlAnotar: htmlAnotar, CSS_ANOTAR: CSS_ANOTAR, faltaAnotar: faltaAnotar
   };
 });

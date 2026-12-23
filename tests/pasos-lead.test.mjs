@@ -68,7 +68,7 @@ test("lead que el equipo atendió sin Lomi: los pasos de Lomi no aplican y Angé
     { ahora: AHORA, usuarios: { "49002dcd-76db-428e-b379-d510b522b984": "Maria Angelica Vargas Lomelin" } });
   assert.deepEqual(r.pasos.map(p => p.salto ? "~" : p.hecho ? "x" : "o").join(""), "x~~~xoo");
   assert.equal(r.grupo, "sin_cita");
-  assert.match(r.razon, /^Angélica ya le escribió hace 3 días; no hay cita registrada en Contactos\.$/);
+  assert.match(r.razon, /^Angélica ya le escribió hace 3 días; aún no tiene cita \(ni en el calendario ni en Contactos\)\.$/);
   assert.equal(R.pasos(Object.assign({}, base, { etapa: "perdido", motivo_perdida: "Descartado: otra inmobiliaria o agente." }), {}, { ahora: AHORA }).razon, "Descartado: otra inmobiliaria o agente.");
 });
 
@@ -95,7 +95,7 @@ test("informe de conjunto: cuenta respuestas, el por qué, tiempos, asesores y l
   assert.equal(R.duracion(inf.tiempos.lomi), "10 minutos");
   assert.equal(R.duracion(inf.tiempos.respuesta), "15 minutos");
   assert.equal(R.duracion(inf.tiempos.asesor), "1 hora");
-  assert.deepEqual(inf.asesores["Salomón"], { nombre: "Salomón", leads: 3, sinEscribir: 1, sinCita: 1, conCita: 0 });
+  assert.deepEqual(inf.asesores["Salomón"], { nombre: "Salomón", leads: 3, sinEscribir: 1, sinCita: 1, conCita: 0, faltaAnotar: 0 });
   assert.equal(inf.atencion.length, 1);
   assert.equal(inf.atencion[0].id, "b");
   assert.match(inf.atencion[0].razon, /Lomi se lo pasó a Salomón hace 2 horas; Salomón aún no le escribe/);
@@ -104,4 +104,28 @@ test("informe de conjunto: cuenta respuestas, el por qué, tiempos, asesores y l
   assert.match(html, /onclick="abrir\('b'\);return false"/);
   assert.match(R.htmlInforme(inf, null, { compacto: true }), /Necesitan atención ahora/);
   assert.doesNotMatch(R.htmlInforme(inf, null, { compacto: true }), /Por asesor/);
+});
+
+test("le falta anotar: 24 horas sin nada del asesor, o la cita pasó sin anotar cómo le fue", () => {
+  const H = 3600000, ahora = Date.parse("2026-12-24T20:00:00Z");
+  const base = { asesor: "salomón", pasos: [] };
+  assert.equal(R.faltaAnotar(Object.assign({}, base, { grupo: "sin_cita", ultimoEquipo: new Date(ahora - 30 * H).toISOString() }), ahora), "Salomón no anota nada de este lead hace más de 24 horas");
+  assert.equal(R.faltaAnotar(Object.assign({}, base, { grupo: "sin_cita", ultimoEquipo: new Date(ahora - 2 * H).toISOString() }), ahora), "");
+  assert.equal(R.faltaAnotar(Object.assign({}, base, { grupo: "con_cita", cita: new Date(ahora - 5 * H).toISOString(), ultimoEquipo: new Date(ahora - 30 * H).toISOString() }), ahora), "La cita ya pasó y Salomón no ha anotado cómo le fue");
+  assert.equal(R.faltaAnotar(Object.assign({}, base, { grupo: "con_cita", cita: new Date(ahora + 5 * H).toISOString(), ultimoEquipo: null }), ahora), "");
+  assert.equal(R.faltaAnotar(Object.assign({}, base, { grupo: "con_lomi" }), ahora), "");
+  assert.ok(R.ANOTAR.length >= 5 && R.ANOTAR.every(a => a.k && a.n && a.tipo && a.texto));
+  assert.match(R.htmlAnotar("anotar", "x1"), /anotar\('x1','llame',this\)/);
+});
+
+test("lead con cita en el calendario sin haberle contestado a Lomi: va en «Con cita», no «esperando»", () => {
+  const S = "u-salo";
+  const c = { id: "o", nombre: "Oscar", tipo: "inquilino", etapa: "cita", created_at: "2026-12-22T23:02:08Z", asesor_id: S, propiedad_id: "40" };
+  const d = { acts: [{ created_at: "2026-12-22T23:10:04Z", tipo: "sistema", datos: { aviso: "primer_mensaje" } }, { created_at: "2026-12-23T00:55:21Z", tipo: "sistema", usuario_id: S, datos: { aviso: "cita_calendario" } }],
+    citas: [{ fecha_hora: "2026-12-23T15:00:00Z" }], segs: [], convs: [{ id: "v" }], msgs: [{ direccion: "salida", herramienta_usada: "auto:primer_mensaje", created_at: "2026-12-22T23:10:05Z" }] };
+  const x = R.pasos(c, d, { ahora: Date.parse("2026-12-23T01:10:00Z"), usuarios: { [S]: "Salomón Mazabell" } });
+  assert.equal(x.grupo, "con_cita");
+  assert.ok(x.pasos[5].hecho);
+  assert.ok(x.pasos[2].salto && x.pasos[3].salto);
+  assert.equal(x.cita, "2026-12-23T15:00:00Z");
 });

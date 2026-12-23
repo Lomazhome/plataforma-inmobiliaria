@@ -231,7 +231,7 @@ const K=atob("ZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5LmV5SnBjM01pT2lKem
 const U="https://lniouebpuuuqctrgxoiw.supabase.co";
 const sb=supabase.createClient(U,K);
 const R=LomazRecorrido;
-document.head.insertAdjacentHTML('beforeend','<style>'+R.CSS_PASOS+R.CSS_INFORME+'</style>');
+document.head.insertAdjacentHTML('beforeend','<style>'+R.CSS_PASOS+R.CSS_INFORME+R.CSS_ANOTAR+'</style>');
 // Colores de «En qué va» (línea de 7 pasos de cada lead, lomaz-recorrido.js).
 const PASO_C={sin_lomi:'#5b9cff',esperando:'#f5b041',sin_respuesta:'#e57373',con_lomi:'#9cc2ff',con_asesor:'#ff9f43',sin_cita:'#c9a96e',con_cita:'#2ec4b6',cerrado:'#2ecc71',descartado:'#8a8f98'};
 const $=id=>document.getElementById(id);
@@ -246,7 +246,7 @@ const CANALES={formulario_portada:'Formulario de la portada',formulario_contacto
 const K_COLOR={llegada:'#5b9cff',asesor:'#c9a96e',cliente:'#2ec4b6',lomi:'#9cc2ff',traspaso:'#ff9f43',equipo:'#c9a96e',seguimiento:'#c9a96e',omitido:'#6b6660',cita:'#e0a458',etapa:'#9b7bff',nota:'#a8a29e',cierre:'#2ecc71',perdida:'#ff6b6b'};
 const LOTE=80;
 
-let C=[], IDX={}, EV={}, PS={}, PROPS={}, USERS={}, INTS={}, F={texto:'',inmueble:'',asesor:'',negocio:'',etapa:'',fuente:'',desde:'',hasta:'',estado:'',paso:''}, vista='resumen', abierto=null, EQUIPO={};
+let UID=null, C=[], IDX={}, EV={}, PS={}, PROPS={}, USERS={}, INTS={}, F={texto:'',inmueble:'',asesor:'',negocio:'',etapa:'',fuente:'',desde:'',hasta:'',estado:'',paso:''}, vista='resumen', abierto=null, EQUIPO={};
 
 /* ---------- Utilidades ---------- */
 function nombreUsuario(id){return (USERS[id]||'').trim()||'Sin asignar';}
@@ -278,6 +278,7 @@ async function seguro(nombre,prom){try{return await prom;}catch(e){fallas.push(n
 (async()=>{
   const {data:{session}}=await sb.auth.getSession();
   if(!session){location.href='login.html';return;}
+  UID=session.user.id;
   leerFiltros();
   if(window.matchMedia('(min-width:901px)').matches)$('cajaFiltros').open=true;
   $('reglaTxt').innerHTML=['<b>Activo</b>: el cliente dio señales hace menos de '+R.DIAS_EN_RIESGO+' días, o tiene algo programado.',
@@ -439,7 +440,7 @@ function pintarPanel(c,d,cargando){
   const conv=d.convs[0];
   let h='<div class="ph"><div class="r1"><button class="back" onclick="cerrarPanel()" aria-label="Cerrar">←</button><div class="nm">'+esc(c.nombre||'Sin nombre')+'</div></div>'+
     '<div class="r2"><a class="btn sm" href="contactos.html?id='+encodeURIComponent(c.id)+'"><i class=lzi data-i=persona></i> Abrir en Contactos</a>'+(conv?'<a class="btn sm" href="bandeja.html?c='+encodeURIComponent(conv.id)+'"><i class=lzi data-i=chat></i> Ver en la Bandeja</a>':'')+'</div></div><div class="pb">';
-  h+='<div class="sec"><h4>En qué va</h4>'+R.htmlPasos(R.pasos(c,d,{ahora:Date.now(),usuarios:USERS,fuente:fuenteDe}),esc)+'</div>';
+  h+='<div class="sec"><h4>En qué va</h4>'+R.htmlPasos(R.pasos(c,d,{ahora:Date.now(),usuarios:USERS,fuente:fuenteDe}),esc)+(c.tipo!=='propietario'?R.htmlAnotar('anotar',c.id):'')+'</div>';
   h+='<div class="sec"><div class="veredicto" style="--est:'+col+'"><div class="q">¿Es descartable?</div><div class="a">'+esc(VEREDICTO[e.estado])+'</div><div class="r">'+esc(e.razon)+'</div>'+
     (e.estado==='descartable'?'<div class="x">Si decides sacarlo, ábrelo en Contactos y toca «Eliminar lead». Aquí no se borra nada.</div>':'')+
     (e.ultimaEquipo?'<div class="x">Último movimiento del equipo: '+esc(hace(e.ultimaEquipo.at))+'.</div>':'')+'</div></div>';
@@ -452,6 +453,23 @@ function pintarPanel(c,d,cargando){
     '<p class="hint">El recorrido se arma solo con lo que quedó guardado en la plataforma. Lo que no tiene fecha guardada sale «sin fecha registrada».</p></div>';
   h+='</div>';
   $('panel').innerHTML=h;
+}
+/* Un clic para anotar lo que hizo el asesor (Salomón, 22 dic 2026). Queda en el historial con quién y cuándo. */
+async function anotar(id,k,btn){
+  const a=R.ANOTAR.find(x=>x.k===k),c=C.find(x=>x.id===id);if(!a||!c)return;
+  if(btn)btn.disabled=true;
+  const fila={contacto_id:id,usuario_id:UID,tipo:a.tipo,texto:a.texto,datos:{anotado:a.k}};
+  const {data,error}=await sb.from('contacto_actividades').insert([fila]).select('contacto_id,created_at,tipo,texto,usuario_id,datos');
+  if(error){if(btn)btn.disabled=false;alert('No se pudo guardar: '+error.message);return;}
+  const upd={updated_at:new Date().toISOString()};
+  if((a.tipo==='whatsapp'||a.tipo==='llamada')&&c.etapa==='nuevo')upd.etapa='contactado';
+  if(a.etapa==='cita'&&['nuevo','contactado'].includes(c.etapa))upd.etapa='cita';
+  if(!c.asesor_id)upd.asesor_id=UID;
+  await sb.from('contactos').update(upd).eq('id',id);
+  Object.assign(c,upd);
+  (IDX.acts[id]=IDX.acts[id]||[]).push((data&&data[0])||Object.assign({created_at:new Date().toISOString()},fila));
+  const dd=R.datosDe(c,IDX),ahora=Date.now();EV[id]=R.evaluar(c,dd,ahora);PS[id]=R.pasos(c,dd,{ahora,usuarios:USERS,fuente:fuenteDe});
+  pintar();if(abierto===id)abrir(id);
 }
 function cerrarPanel(){abierto=null;$('ov').classList.remove('on');$('panel').classList.remove('on');document.body.classList.remove('panel-abierto');document.body.style.overflow='';}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')cerrarPanel();});
