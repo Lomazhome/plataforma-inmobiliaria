@@ -22,6 +22,7 @@ const { crearPrimerMensaje, celular, PLANTILLA, PLANTILLA_VIDEO } = require("./p
 const avisoAsesor = require("./aviso-asesor.js");
 const { envio } = require("./entregas-avisos.js");
 const { crearSegundoMensaje, PLANTILLA_SEGUNDO } = require("./segundo-mensaje.js");
+const { crearAvisoVolvio } = require("./volvio-a-escribir.js");
 
 const ANGELICA_ID = "49002dcd-76db-428e-b379-d510b522b984";
 const PLANTILLA_AVISO = "lead_lomi_asesor";
@@ -126,6 +127,7 @@ function crearPrimerosAuto(dep){
   const enviarPrimero = dep.enviarPrimero || crearPrimerMensaje({ repo: repo, enviarWhatsapp: dep.enviarWhatsapp, ahora: ahora, plantillaAprobada: dep.aprobada });
   const avisoSin = dep.avisoSinWhatsapp || crearAvisoSinWhatsapp({ repo: repo, enviarWhatsapp: dep.enviarWhatsapp });
   const segundo = dep.segundoMensaje || crearSegundoMensaje({ repo: repo, enviarWhatsapp: dep.enviarWhatsapp, ahora: ahora });
+  const volvio = dep.avisoVolvio || (repo.volvieronEntre ? crearAvisoVolvio({ repo: repo, enviarWhatsapp: dep.enviarWhatsapp, ahora: ahora }) : null);
 
   async function correr(){
     const t = ahora();
@@ -168,6 +170,11 @@ function crearPrimerosAuto(dep){
       const s2 = await segundo({ puedeEnviar: await dep.aprobada(PLANTILLA_SEGUNDO) });
       r.segundos = s2.segundos; r.sin_respuesta = s2.sin_respuesta;
     }catch(e){ console.error("primeros-auto segundo:", String(e && e.message || "").slice(0, 120)); }
+    // Lead que ya estaba en Contactos y vuelve a escribir por un portal: aviso a Angélica (Lomi no le escribe).
+    if(volvio){
+      try{ const v2 = await volvio({ puedeEnviar: true }); r.volvieron = v2.volvieron; r.avisos_volvio = v2.avisados; }
+      catch(e){ console.error("primeros-auto volvio:", String(e && e.message || "").slice(0, 120)); }
+    }
     return r;
   }
 

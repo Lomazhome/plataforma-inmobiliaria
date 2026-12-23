@@ -272,6 +272,18 @@ function crearRepositorio(clave, base){
     },
 
     // ¿Ya quedó en el historial del contacto un aviso de ese tipo (p. ej. «primer_mensaje»)?
+    // Líneas «Volvió a escribir por …» que deja la rutina de portales (aviso a Angélica, volvio-a-escribir.js).
+    async volvieronEntre(desde, hasta, tope){
+      return (await sb.leer("contacto_actividades?texto=like." + e("Volvió a escribir por*") + "&created_at=gte." + e(desde) + "&created_at=lte." + e(hasta) +
+        "&select=id,contacto_id,created_at,texto,datos&order=created_at.asc&limit=" + (tope || 30))) || [];
+    },
+
+    // ¿Hay un aviso de ese tipo para el contacto desde ese momento?
+    async avisoDesde(contactoId, tipo, desde){
+      const f = await sb.leer("contacto_actividades?contacto_id=eq." + e(contactoId) + "&datos->>aviso=eq." + e(tipo) + "&created_at=gte." + e(desde) + "&select=id&limit=1");
+      return !!(f && f.length);
+    },
+
     async avisoYaEnviado(contactoId, tipo){
       const f = await sb.leer("contacto_actividades?contacto_id=eq." + e(contactoId) + "&datos->>aviso=eq." + e(tipo) + "&select=id&limit=1");
       return !!(f && f.length);
