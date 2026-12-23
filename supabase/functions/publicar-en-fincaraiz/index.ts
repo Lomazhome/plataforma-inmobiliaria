@@ -67,17 +67,11 @@ function propertyTypeFor(tipo) {
 }
 
 function currencyId(p) {
-  // Fincaraiz espera el ID NUMERICO de la moneda, no el codigo ISO.
-  // Enviar "COP" produce 400: [{"currency":["A valid integer is required."]}]
-  // Se lee el ISO guardado en la propiedad (columna moneda) y se traduce al id.
-  // Los ids se ajustan sin redeploy con los secrets FINCARAIZ_CURRENCY_ID (COP)
-  // y FINCARAIZ_CURRENCY_ID_USD (USD).
+  // Finca Raiz espera el ID NUMERICO de la moneda, no el codigo ISO.
+  // Pesos colombianos = 4: es el id que usa su propio buscador (IDmoneda=4).
+  // El 1 que se enviaba antes sale publicado como "U$S". (Corregido 23/12/2026)
   const iso = String((p && p.moneda) || "COP").trim().toUpperCase();
-  const envCop = Number(Deno.env.get("FINCARAIZ_CURRENCY_ID"));
-  const envUsd = Number(Deno.env.get("FINCARAIZ_CURRENCY_ID_USD"));
-  const idCop = (Number.isFinite(envCop) && envCop > 0) ? envCop : 1;
-  const idUsd = (Number.isFinite(envUsd) && envUsd > 0) ? envUsd : 2;
-  return (iso === "USD" || iso === "DOLAR" || iso === "DOLARES") ? idUsd : idCop;
+  return (iso === "USD" || iso === "DOLAR" || iso === "DOLARES") ? 1 : 4;
 }
 
 // Agente registrado en Finca Raiz (GET /client/<id>/agent). Se usa para el
@@ -286,7 +280,6 @@ function buildListingPayload(p, opts) {
     property_type: propertyTypeFor(p.tipo_propiedad),
     description: descFor(p),
     price: Number(p.precio) || 0,
-    currency: currencyId(p),
     area: Number(p.m2_construccion) || Number(p.area_construida) || Number(p.area_total) || 0,
     address: { address: p.direccion || p.barrio || p.ciudad || "Bogota" },
     locations: {
@@ -298,6 +291,7 @@ function buildListingPayload(p, opts) {
     },
     listing_contact: _contact
   };
+  payload.currency = currencyId(p);
   if (SECRETS.FR_AGENT) payload.client_agent = SECRETS.FR_AGENT;
   else if (_ag && _ag.id) payload.client_agent = _ag.id;
   if (p.habitaciones > 0) { payload.rooms = p.habitaciones; payload.bedrooms = p.habitaciones; }
@@ -312,6 +306,9 @@ function buildListingPayload(p, opts) {
   const _terr = Number(p.m2_terreno) || 0;
   if (_priv > 0) payload.living_area = _priv;
   else if (_terr > 0 && (payload.property_type === "lot" || payload.property_type === "house-lot" || payload.property_type === "farm" || payload.property_type === "country-house")) payload.living_area = _terr;
+  // Casas: si no se envia land_area, Finca Raiz repite el area construida como
+  // "Area del terreno". Se envia el terreno de la ficha. (Corregido 23/12/2026)
+  if (_terr > 0 && payload.property_type === "house") payload.land_area = _terr;
   // "age" SI existe y SI es escribible: espera el CODIGO del rango (0..5) del
   // OpenAPI, no el numero de anios. Por eso 13 o 2015 se descartaban en silencio.
   payload.age = ageFor(p);
