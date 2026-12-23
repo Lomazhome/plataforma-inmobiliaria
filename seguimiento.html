@@ -183,7 +183,8 @@ function lhInstalarApp(){var e=window.__lhInstalar;if(!e)return;e.prompt();e.use
   <div id="aviso"></div>
 
   <div class="tabs">
-    <button class="tab active" data-v="leads" onclick="verTab('leads')"><i class=lzi data-i=persona></i> Por lead <span class="n" id="nLeads">0</span></button>
+    <button class="tab active" data-v="resumen" onclick="verTab('resumen')"><i class=lzi data-i=grafica></i> Resumen</button>
+    <button class="tab" data-v="leads" onclick="verTab('leads')"><i class=lzi data-i=persona></i> Por lead <span class="n" id="nLeads">0</span></button>
     <button class="tab" data-v="inmuebles" onclick="verTab('inmuebles')"><i class=lzi data-i=casa></i> Por inmueble <span class="n" id="nInm">0</span></button>
   </div>
 
@@ -210,6 +211,7 @@ function lhInstalarApp(){var e=window.__lhInstalar;if(!e)return;e.prompt();e.use
     <ul id="reglaTxt"></ul>
   </details>
 
+  <div id="vResumen" style="display:none"><div class="cuenta" id="cuentaRes"></div><div id="resumen"><div class="vacio">Cargando…</div></div></div>
   <div id="vLeads"><div class="cuenta" id="cuenta"></div><div class="lista" id="lista"><div class="vacio">Cargando…</div></div></div>
   <div id="vInmuebles" style="display:none"><div class="cuenta" id="cuentaInm"></div><div id="listaInm"></div></div>
 </div>
@@ -229,7 +231,7 @@ const K=atob("ZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5LmV5SnBjM01pT2lKem
 const U="https://lniouebpuuuqctrgxoiw.supabase.co";
 const sb=supabase.createClient(U,K);
 const R=LomazRecorrido;
-document.head.insertAdjacentHTML('beforeend','<style>'+R.CSS_PASOS+'</style>');
+document.head.insertAdjacentHTML('beforeend','<style>'+R.CSS_PASOS+R.CSS_INFORME+'</style>');
 // Colores de «En qué va» (línea de 7 pasos de cada lead, lomaz-recorrido.js).
 const PASO_C={sin_lomi:'#5b9cff',esperando:'#f5b041',sin_respuesta:'#e57373',con_lomi:'#9cc2ff',con_asesor:'#ff9f43',sin_cita:'#c9a96e',con_cita:'#2ec4b6',cerrado:'#2ecc71',descartado:'#8a8f98'};
 const $=id=>document.getElementById(id);
@@ -244,7 +246,7 @@ const CANALES={formulario_portada:'Formulario de la portada',formulario_contacto
 const K_COLOR={llegada:'#5b9cff',asesor:'#c9a96e',cliente:'#2ec4b6',lomi:'#9cc2ff',traspaso:'#ff9f43',equipo:'#c9a96e',seguimiento:'#c9a96e',omitido:'#6b6660',cita:'#e0a458',etapa:'#9b7bff',nota:'#a8a29e',cierre:'#2ecc71',perdida:'#ff6b6b'};
 const LOTE=80;
 
-let C=[], IDX={}, EV={}, PS={}, PROPS={}, USERS={}, INTS={}, F={texto:'',inmueble:'',asesor:'',negocio:'',etapa:'',fuente:'',desde:'',hasta:'',estado:'',paso:''}, vista='leads', abierto=null;
+let C=[], IDX={}, EV={}, PS={}, PROPS={}, USERS={}, INTS={}, F={texto:'',inmueble:'',asesor:'',negocio:'',etapa:'',fuente:'',desde:'',hasta:'',estado:'',paso:''}, vista='resumen', abierto=null, EQUIPO={};
 
 /* ---------- Utilidades ---------- */
 function nombreUsuario(id){return (USERS[id]||'').trim()||'Sin asignar';}
@@ -299,11 +301,11 @@ async function cargar(){
     seguro('citas',porLotes(ids,l=>sb.from('citas').select('id,contacto_id,titulo,tipo,fecha_hora').in('contacto_id',l).order('fecha_hora'))),
     seguro('inmuebles de interés',porLotes(ids,l=>sb.from('contacto_intereses').select('contacto_id,propiedad_id,estado').in('contacto_id',l))),
     seguro('conversaciones',porLotes(ids,l=>sb.from('msj_conversaciones').select('id,contacto_id,canal,atendido_por,motivo_humano,ultimo_mensaje_at').in('contacto_id',l))),
-    seguro('asesores',sb.from('perfiles_usuarios').select('id,nombre_completo').then(r=>{if(r.error)throw r.error;return r.data||[];}))
+    seguro('asesores',sb.from('perfiles_usuarios').select('id,nombre_completo,telefono').then(r=>{if(r.error)throw r.error;return r.data||[];}))
   ]);
   const convIds=convs.map(v=>v.id);
   const msgs=await seguro('mensajes de WhatsApp',porLotes(convIds,l=>sb.from('msj_mensajes').select('conversacion_id,direccion,herramienta_usada,created_at').in('conversacion_id',l).order('created_at')));
-  users.forEach(u=>USERS[u.id]=u.nombre_completo||'');
+  users.forEach(u=>{USERS[u.id]=u.nombre_completo||'';const d=String(u.telefono||'').replace(/\D/g,'').slice(-10);if(d.length===10)EQUIPO[d]=true;});
   INTS=R.indexar(ints,'contacto_id');
   IDX={acts:R.indexar(acts,'contacto_id'),segs:R.indexar(segs,'contacto_id'),citas:R.indexar(citas,'contacto_id'),intereses:INTS,convs:R.indexar(convs,'contacto_id'),msgs:R.indexar(msgs,'conversacion_id')};
   const propIds=[...new Set(C.flatMap(inmueblesDe))].filter(x=>/^\d+$/.test(x));
@@ -334,6 +336,7 @@ function leerFiltros(){
   try{const g=JSON.parse(localStorage.getItem('lhSeguimientoFiltros')||'{}');Object.keys(F).forEach(k=>{if(typeof g[k]==='string')F[k]=g[k];});}catch(e){}
   const q=new URLSearchParams(location.search);if(q.get('inmueble')){F.inmueble=q.get('inmueble');}
   if(q.get('vista')==='inmuebles')vista='inmuebles';
+  if(q.get('vista')==='leads')vista='leads';
 }
 function guardarFiltros(){try{localStorage.setItem('lhSeguimientoFiltros',JSON.stringify(F));}catch(e){}}
 [['fTexto','texto','input'],['fInmueble','inmueble','change'],['fAsesor','asesor','change'],['fNegocio','negocio','change'],['fEtapa','etapa','change'],['fFuente','fuente','change'],['fDesde','desde','change'],['fHasta','hasta','change']]
@@ -361,9 +364,19 @@ function pintar(){
   $('nLeads').textContent=lista.length;
   const filas=R.porInmueble(C,F,x);
   $('nInm').textContent=filas.filter(f=>f.id!=='ninguno').length;
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.v===vista));
+  $('vResumen').style.display=vista==='resumen'?'':'none';
   $('vLeads').style.display=vista==='leads'?'':'none';
   $('vInmuebles').style.display=vista==='inmuebles'?'':'none';
-  if(vista==='leads')pintarLeads(lista);else pintarInmuebles(filas);
+  if(vista==='resumen')pintarResumen(lista);else if(vista==='leads')pintarLeads(lista);else pintarInmuebles(filas);
+}
+/* Resumen: cómo va la gestión de todos los leads (Salomón, 22 dic 2026). Las cuentas están en
+   lomaz-recorrido.js (informe), las mismas que la línea de 7 pasos de cada tarjeta. */
+function pintarResumen(lista){
+  const l=lista.filter(c=>c.created_at>=R.INICIO_INFORME&&c.tipo!=='propietario');
+  $('cuentaRes').innerHTML='Cuenta los leads que llegaron desde el <b>22 de diciembre</b>; los de antes quedan por fuera'+(Object.keys(F).some(k=>F[k])?' y que cumplen los filtros de arriba':'. Usa los filtros de arriba para ver un día, un asesor o un inmueble')+'.';
+  const inf=R.informe(l,PS,{ahora:Date.now(),fuente:fuenteDe,excluir:c=>!!EQUIPO[String(c.telefono||'').replace(/\D/g,'').slice(-10)]});
+  $('resumen').innerHTML=R.htmlInforme(inf,esc,{abrir:'abrir'});
 }
 function camino(c){
   const alc=R.etapaAlcanzada(c,R.datosDe(c,IDX));const ord=['nuevo','contactado','cita','propuesta','activo','oferta','cerrado'];const i=ord.indexOf(alc);

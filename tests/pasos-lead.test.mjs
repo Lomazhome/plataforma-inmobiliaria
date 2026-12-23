@@ -68,6 +68,40 @@ test("lead que el equipo atendió sin Lomi: los pasos de Lomi no aplican y Angé
     { ahora: AHORA, usuarios: { "49002dcd-76db-428e-b379-d510b522b984": "Maria Angelica Vargas Lomelin" } });
   assert.deepEqual(r.pasos.map(p => p.salto ? "~" : p.hecho ? "x" : "o").join(""), "x~~~xoo");
   assert.equal(r.grupo, "sin_cita");
-  assert.match(r.razon, /^Angélica ya le escribió hace 3 días; falta agendar la cita\.$/);
+  assert.match(r.razon, /^Angélica ya le escribió hace 3 días; no hay cita registrada en Contactos\.$/);
   assert.equal(R.pasos(Object.assign({}, base, { etapa: "perdido", motivo_perdida: "Descartado: otra inmobiliaria o agente." }), {}, { ahora: AHORA }).razon, "Descartado: otra inmobiliaria o agente.");
+});
+
+test("informe de conjunto: cuenta respuestas, el por qué, tiempos, asesores y lo que necesita atención", () => {
+  const ahora = Date.parse("2026-12-22T22:00:00Z");
+  const U = { s: "Salomón Mazabell" };
+  const mk = (id, extra) => Object.assign({ id, created_at: "2026-12-22T19:00:00Z", etapa: "contactado", asesor_id: "s", tipo: "inquilino", canal: "fincaraiz", nombre: "Cliente " + id }, extra || {});
+  const pm = at => ({ created_at: at, datos: { aviso: "primer_mensaje" } });
+  const sal = at => ({ direccion: "salida", herramienta_usada: "auto:primer_mensaje", created_at: at });
+  const leads = [mk("a"), mk("b"), mk("c"), mk("yo", { telefono: "3224141474" })];
+  const datos = {
+    a: { acts: [pm("2026-12-22T19:10:00Z")], msgs: [sal("2026-12-22T19:10:00Z")] },
+    b: { acts: [pm("2026-12-22T19:10:00Z"), { created_at: "2026-12-22T19:40:00Z", datos: { aviso: "lomi", asesor_id: "s" } }],
+         msgs: [sal("2026-12-22T19:10:00Z"), { direccion: "entrada", created_at: "2026-12-22T19:30:00Z" }] },
+    c: { acts: [pm("2026-12-22T19:10:00Z"), { created_at: "2026-12-22T19:40:00Z", datos: { aviso: "lomi", asesor_id: "s" } }, { created_at: "2026-12-22T20:40:00Z", tipo: "whatsapp", usuario_id: "s" }],
+         msgs: [sal("2026-12-22T19:10:00Z"), { direccion: "entrada", created_at: "2026-12-22T19:20:00Z" }] },
+    yo: { acts: [], msgs: [] }
+  };
+  const ps = {}; leads.forEach(c => { ps[c.id] = R.pasos(c, datos[c.id], { ahora, usuarios: U }); });
+  const inf = R.informe(leads, ps, { ahora, excluir: c => c.telefono === "3224141474" });
+  assert.equal(inf.total, 3);
+  assert.deepEqual([inf.lomi, inf.contestaron, inf.pasaron, inf.asesor], [3, 2, 2, 1]);
+  assert.deepEqual(inf.grupos, { esperando: 1, con_asesor: 1, sin_cita: 1 });
+  assert.equal(R.duracion(inf.tiempos.lomi), "10 minutos");
+  assert.equal(R.duracion(inf.tiempos.respuesta), "15 minutos");
+  assert.equal(R.duracion(inf.tiempos.asesor), "1 hora");
+  assert.deepEqual(inf.asesores["Salomón"], { nombre: "Salomón", leads: 3, sinEscribir: 1, sinCita: 1, conCita: 0 });
+  assert.equal(inf.atencion.length, 1);
+  assert.equal(inf.atencion[0].id, "b");
+  assert.match(inf.atencion[0].razon, /Lomi se lo pasó a Salomón hace 2 horas; Salomón aún no le escribe/);
+  const html = R.htmlInforme(inf, null, { abrir: "abrir" });
+  assert.match(html, /3 leads<\/b> · 2 contestaron \(67 % de a los que Lomi les escribió\)/);
+  assert.match(html, /onclick="abrir\('b'\);return false"/);
+  assert.match(R.htmlInforme(inf, null, { compacto: true }), /Necesitan atención ahora/);
+  assert.doesNotMatch(R.htmlInforme(inf, null, { compacto: true }), /Por asesor/);
 });

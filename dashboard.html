@@ -6,6 +6,7 @@
 <title>Dashboard | LoMaz Home</title>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="lomaz-recorrido.js"></script>
 <style>
 :root{
 --navy:#0D1B2E;
@@ -172,6 +173,10 @@ a{color:inherit;text-decoration:none}
 <div class="stat" onclick="location.href='contactos.html#todos'" style="cursor:pointer"><div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/></svg></div><div class="num" id="totalLeads">0</div><div class="lbl">Contactos nuevos</div><div class="sub">En los últimos 30 días</div></div>
 <div class="stat" onclick="location.href='contactos.html#todos'" style="cursor:pointer"><div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.8c1.7.8 2.7 2.5 3 5.2"/></svg></div><div class="num" id="totalClientes">0</div><div class="lbl">Contactos activos</div><div class="sub">Del equipo, sin cerrar ni perder</div></div>
 </div>
+<h2 class="section-title">Cómo va la gestión de leads</h2>
+<div class="section-divider"></div>
+<div id="informeLeads" style="margin-bottom:.6rem"><p style="color:#8a93a6">Cargando…</p></div>
+<p style="margin:0 0 2rem"><a href="seguimiento.html" style="color:#c9a96e;font-weight:700;text-decoration:none">Ver el informe completo y cada lead →</a></p>
 <h2 class="section-title">Accesos rápidos</h2>
 <div class="section-divider"></div>
 <div class="cards">
@@ -237,11 +242,28 @@ document.getElementById("userRole").textContent=fmtRol(rolNombre);if(rolNombre &
 }catch(e){console.error("perfil",e);}
 
 await loadStats(uid);
+loadInforme();
 }
 
 async function logout(){
 await sb.auth.signOut();
 window.location.href="login.html";
+}
+
+/* Informe de la gestión de leads de los últimos 7 días (Salomón, 22 dic 2026): cómo quedan, quién
+   respondió, quién no y por qué. Mismas cuentas que «Resumen» en seguimiento.html (lomaz-recorrido.js). */
+async function loadInforme(){
+const box=document.getElementById("informeLeads");const R=window.LomazRecorrido;if(!box||!R)return;
+try{
+document.head.insertAdjacentHTML("beforeend","<style>"+R.CSS_INFORME+"</style>");
+const desde=new Date(Math.max(Date.now()-7*86400000,Date.parse(R.INICIO_INFORME))).toISOString();
+const d=await R.cargarInforme(sb,desde);
+const N={metrocuadrado:"Metrocuadrado",fincaraiz:"Finca Raíz",ficha_propiedad:"Ficha de un inmueble",chat_lomi:"WhatsApp con Lomi",chat_aria:"Chat de la web",formulario_web:"Formulario web",formulario_contacto:"Página de contacto",formulario_portada:"Formulario de la portada",manual:"Registro manual"};
+const ahora=Date.now(),ps={};
+d.C.forEach(c=>{ps[c.id]=R.pasos(c,R.datosDe(c,d.idx),{ahora,usuarios:d.usuarios});});
+const inf=R.informe(d.C,ps,{ahora,fuente:c=>N[c.canal]||c.canal||c.fuente||"Sin dato",excluir:d.esDelEquipo});
+box.innerHTML='<p style="color:#8a93a6;margin:0 0 .6rem;font-size:.85rem">Últimos 7 días, contando desde el 22 de diciembre</p>'+R.htmlInforme(inf,null,{compacto:true});
+}catch(e){console.error("informe",e);box.innerHTML='<p style="color:#8a93a6">No se pudo cargar el informe. <a href="seguimiento.html" style="color:#c9a96e">Ábrelo en Seguimiento</a>.</p>';}
 }
 
 async function loadStats(uid){

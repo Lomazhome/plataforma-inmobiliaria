@@ -390,7 +390,7 @@
   // Grupos para contar de un vistazo en qué va cada lead.
   var EN_QUE_VA = {
     sin_lomi: "Lomi no le ha escrito", esperando: "Esperando al cliente", sin_respuesta: "Sin respuesta",
-    con_lomi: "Hablando con Lomi", con_asesor: "Asesor sin escribirle", sin_cita: "Falta la cita",
+    con_lomi: "Hablando con Lomi", con_asesor: "Asesor sin escribirle", sin_cita: "Sin cita registrada",
     con_cita: "Con cita", cerrado: "Cerrado", descartado: "Descartado"
   };
   // Cómo se nombra a cada quien en la línea (primer nombre; Angélica firma así, no «Maria»).
@@ -474,7 +474,7 @@
       grupo = "con_lomi"; razon = viejo ? "El cliente habló con Lomi (último mensaje " + haceCorto(ultEntrada.created_at, ahora) + "), pero Lomi aún no se lo pasa al asesor."
                                         : "El cliente le contestó a Lomi " + haceCorto(entrada && entrada.created_at, ahora) + "; Lomi lo está filtrando."; }
     else if (i === 4) { grupo = "con_asesor"; razon = "Lomi se lo pasó a " + asesor + " " + haceCorto(p[3].at, ahora) + (p[3].entrega ? " (" + p[3].entrega + ")" : "") + "; " + asesor + " aún no le escribe."; }
-    else if (i === 5) { grupo = "sin_cita"; razon = (equipo ? asesor.charAt(0).toUpperCase() + asesor.slice(1) : "El equipo") + " ya le escribió" + (p[4].at ? " " + haceCorto(p[4].at, ahora) : "") + "; falta agendar la cita."; }
+    else if (i === 5) { grupo = "sin_cita"; razon = (equipo ? asesor.charAt(0).toUpperCase() + asesor.slice(1) : "El equipo") + " ya le escribió" + (p[4].at ? " " + haceCorto(p[4].at, ahora) : "") + "; no hay cita registrada en Contactos."; }
     else { grupo = "con_cita"; razon = "Tiene cita" + (cita ? " el " + p[5].detalle : "") + "; falta cerrar."; }
     return { pasos: p, actual: i, grupo: grupo, grupoNombre: EN_QUE_VA[grupo], razon: razon, asesor: asesor };
   }
@@ -499,12 +499,145 @@
     ".lp-sin_respuesta .lp-txt b,.lp-descartado .lp-txt b{color:#e57373}.lp-con_asesor .lp-txt b{color:#f5c77a}" +
     "@media(max-width:560px){.lp li span{font-size:.6rem}}";
 
+
+  // ---------- Informe de la gestión de todos los leads (Salomón, 22 dic 2026) ----------
+  // «Cómo quedan, si han habido respuestas o no, y el porqué», de un vistazo, al entrar al panel.
+  // Se arma con la línea de 7 pasos de cada lead (pasos()), así cuadra con lo que ve cada tarjeta.
+  var INICIO_LOMI = "2026-12-21T18:00:00Z"; // desde aquí Lomi escribe sola el primer mensaje
+  // El informe cuenta desde el 22 dic 2026 (Salomón: «Empecemos con lo que podemos controlar desde el
+  // inicio, o sea, desde hoy»). Lo de antes queda por fuera, sin corregirlo.
+  var INICIO_INFORME = "2026-12-22T05:00:00Z"; // 22 dic, 12:00 a. m. en Bogotá
+  var HORA_MS = 3600000;
+  function mediana(arr) {
+    var a = arr.filter(function (x) { return x != null && x >= 0; }).sort(function (x, y) { return x - y; });
+    if (!a.length) return null;
+    var m = Math.floor(a.length / 2);
+    return a.length % 2 ? a[m] : Math.round((a[m - 1] + a[m]) / 2);
+  }
+  function duracion(ms) {
+    if (ms == null) return "sin datos";
+    var m = Math.round(ms / 60000);
+    if (m < 60) return (m <= 1 ? "1 minuto" : m + " minutos");
+    var h = Math.round(m / 60); if (h < 48) return plural(h, "hora", "horas");
+    return plural(Math.round(h / 24), "día", "días");
+  }
+  function informe(leads, ps, ctx) {
+    ctx = ctx || {};
+    var ahora = ctx.ahora || Date.now();
+    var fuente = ctx.fuente || function (c) { return c.canal || c.fuente || "Sin dato"; };
+    var r = { total: 0, lomi: 0, sinWa: 0, contestaron: 0, pasaron: 0, asesor: 0, cita: 0, cerrados: 0, descartados: 0,
+      grupos: {}, asesores: {}, fuentes: {}, atencion: [], tiempos: {} };
+    var tLomi = [], tResp = [], tAsesor = [];
+    (leads || []).forEach(function (c) {
+      var x = ps[c.id]; if (!x) return;
+      if (ctx.excluir && ctx.excluir(c)) return; // pruebas del propio equipo
+      var P = x.pasos; r.total++;
+      var lomiEscribio = P[1].hecho && !P[1].salto && P[1].n !== "Escribió a Lomi";
+      if (P[1].hecho && !P[1].salto) r.lomi++;
+      if (P[1].salto && P[1].n === "Sin WhatsApp") r.sinWa++;
+      if (P[2].hecho) r.contestaron++;
+      if (P[3].hecho) r.pasaron++;
+      if (P[4].hecho) r.asesor++;
+      if (P[5].hecho) r.cita++;
+      if (x.grupo === "cerrado") r.cerrados++;
+      if (x.grupo === "descartado") r.descartados++;
+      r.grupos[x.grupo] = (r.grupos[x.grupo] || 0) + 1;
+      var a = x.asesor && x.asesor !== "el asesor" ? x.asesor.charAt(0).toUpperCase() + x.asesor.slice(1) : "Sin asesor";
+      var fa = r.asesores[a] || (r.asesores[a] = { nombre: a, leads: 0, sinEscribir: 0, sinCita: 0, conCita: 0 });
+      fa.leads++;
+      if (x.grupo === "con_asesor") fa.sinEscribir++;
+      if (x.grupo === "sin_cita") fa.sinCita++;
+      if (x.grupo === "con_cita" || x.grupo === "cerrado") fa.conCita++;
+      var f = fuente(c), ff = r.fuentes[f] || (r.fuentes[f] = { nombre: f, leads: 0, contestaron: 0 });
+      ff.leads++; if (P[2].hecho) ff.contestaron++;
+      if (lomiEscribio && P[1].at && t(c.created_at) >= t(INICIO_LOMI)) tLomi.push(t(P[1].at) - t(P[0].at));
+      if (lomiEscribio && P[2].hecho && P[2].at) tResp.push(t(P[2].at) - t(P[1].at));
+      if (P[3].at && P[4].at) tAsesor.push(t(P[4].at) - t(P[3].at));
+      // Lo que necesita a alguien ahora, del más urgente al menos.
+      var u = null;
+      if (x.grupo === "con_asesor" && P[3].at && ahora - t(P[3].at) > 2 * HORA_MS) u = 1;
+      else if (x.grupo === "con_lomi" && /aún no se lo pasa/.test(x.razon)) u = 2;
+      else if (x.grupo === "sin_lomi" && t(c.created_at) >= t(INICIO_LOMI) && ahora - t(c.created_at) > 30 * 60000) u = 3;
+      if (u) r.atencion.push({ id: c.id, nombre: texto(c.nombre) || "Sin nombre", grupo: x.grupo, razon: x.razon, orden: u, desde: t((x.grupo === "con_asesor" ? P[3].at : null) || c.created_at) || 0 });
+    });
+    r.atencion.sort(function (a, b) { return a.orden - b.orden || a.desde - b.desde; });
+    r.tiempos = { lomi: mediana(tLomi), respuesta: mediana(tResp), asesor: mediana(tAsesor) };
+    return r;
+  }
+  function pct(n, d) { return d ? Math.round(n * 100 / d) + " %" : "—"; }
+  function htmlInforme(r, esc, op) {
+    op = op || {};
+    esc = esc || function (x) { return String(x == null ? "" : x).replace(/[&<>"']/g, function (ch) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]; }); };
+    var enlace = op.enlace || function (id) { return "seguimiento.html?id=" + encodeURIComponent(id); };
+    if (!r.total) return '<div class="inf"><p class="inf-sub">No llegaron leads en este periodo.</p></div>';
+    var h = '<div class="inf">';
+    h += '<p class="inf-top"><b>' + plural(r.total, "lead", "leads") + '</b> · ' + r.contestaron + ' contestaron (' + pct(r.contestaron, r.lomi) + ' de a los que Lomi les escribió) · ' +
+      (r.atencion.length ? '<b class="inf-alerta">' + plural(r.atencion.length, "necesita", "necesitan") + ' atención</b>' : '<b class="inf-ok">nada atrasado</b>') + '</p>';
+    var emb = [["Llegaron", r.total], ["Lomi les escribió", r.lomi], ["Contestaron", r.contestaron], ["Pasaron al asesor", r.pasaron], ["El asesor les escribió", r.asesor], ["Tienen cita", r.cita], ["Cerrados", r.cerrados]];
+    h += '<div class="inf-emb">' + emb.map(function (e, i) {
+      return '<div class="inf-paso"><span class="inf-n">' + e[1] + '</span><span class="inf-l">' + esc(e[0]) + '</span>' +
+        '<span class="inf-bar"><i style="width:' + (r.total ? Math.round(e[1] * 100 / r.total) : 0) + '%"></i></span>' +
+        (i ? '<span class="inf-p">' + pct(e[1], r.total) + '</span>' : '<span class="inf-p">&nbsp;</span>') + '</div>';
+    }).join("") + '</div>';
+    var max = op.compacto ? 5 : 12;
+    h += '<h4>Necesitan atención ahora</h4>';
+    h += r.atencion.length ? '<ul class="inf-at">' + r.atencion.slice(0, max).map(function (a) {
+      return '<li><a href="' + esc(enlace(a.id)) + '"' + (op.abrir ? ' onclick="' + op.abrir + "('" + esc(a.id) + "');return false\"" : "") + '><b>' + esc(a.nombre) + '</b> · ' + esc(a.razon) + '</a></li>';
+    }).join("") + (r.atencion.length > max ? '<li class="inf-mas">y ' + (r.atencion.length - max) + ' más en Seguimiento</li>' : '') + '</ul>'
+      : '<p class="inf-sub">Ninguno: no hay leads esperando al asesor ni a Lomi.</p>';
+    if (op.compacto) return h + '</div>';
+    h += '<h4>Por qué no avanzan</h4><ul class="inf-por">' +
+      [["esperando", "Lomi les escribió y aún no contestan"], ["sin_respuesta", "No contestaron los 2 mensajes de Lomi"], ["con_lomi", "Contestaron y siguen hablando con Lomi"],
+       ["con_asesor", "Lomi ya se los pasó y el asesor aún no les escribe"], ["sin_cita", "El asesor ya les escribió y no hay cita registrada en Contactos (las citas que solo están en el calendario no se ven aquí)"], ["sin_lomi", "Lomi todavía no les escribe"]]
+        .filter(function (g) { return r.grupos[g[0]]; }).map(function (g) { return '<li><b>' + r.grupos[g[0]] + '</b> ' + esc(g[1]) + '</li>'; }).join("") +
+      (r.sinWa ? '<li><b>' + r.sinWa + '</b> no tenían WhatsApp: Lomi no les pudo escribir y pasaron directo al asesor</li>' : '') +
+      (r.descartados ? '<li><b>' + r.descartados + '</b> descartados</li>' : '') + '</ul>';
+    h += '<h4>Tiempos (lo normal)</h4><ul class="inf-por">' +
+      '<li>Lomi les escribe en <b>' + esc(duracion(r.tiempos.lomi)) + '</b> desde que llegan</li>' +
+      '<li>Los clientes le contestan a Lomi en <b>' + esc(duracion(r.tiempos.respuesta)) + '</b></li>' +
+      '<li>El asesor les escribe en <b>' + esc(duracion(r.tiempos.asesor)) + '</b> desde que Lomi se los pasa</li></ul>';
+    var as = Object.keys(r.asesores).map(function (k) { return r.asesores[k]; }).sort(function (a, b) { return b.leads - a.leads; });
+    h += '<h4>Por asesor</h4><table class="inf-t"><tr><th>Asesor</th><th>Leads</th><th>Sin escribirles</th><th>Sin cita registrada</th><th>Con cita</th></tr>' +
+      as.map(function (a) { return '<tr><td>' + esc(a.nombre) + '</td><td>' + a.leads + '</td><td' + (a.sinEscribir ? ' class="inf-alerta"' : '') + '>' + a.sinEscribir + '</td><td>' + a.sinCita + '</td><td>' + a.conCita + '</td></tr>'; }).join("") + '</table>';
+    var fs = Object.keys(r.fuentes).map(function (k) { return r.fuentes[k]; }).sort(function (a, b) { return b.leads - a.leads; });
+    h += '<h4>Por dónde llegaron</h4><table class="inf-t"><tr><th>Fuente</th><th>Leads</th><th>Contestaron</th></tr>' +
+      fs.map(function (f) { return '<tr><td>' + esc(f.nombre) + '</td><td>' + f.leads + '</td><td>' + pct(f.contestaron, f.leads) + '</td></tr>'; }).join("") + '</table>';
+    return h + '</div>';
+  }
+  var CSS_INFORME = ".inf{color:#c9d1e0}.inf h4{margin:1.1rem 0 .45rem;font-size:.95rem;color:#fff}.inf-top{margin:0 0 .8rem;font-size:1rem}.inf-top b{color:#fff}" +
+    ".inf-alerta{color:#f5b041!important}.inf-ok{color:#2ecc71!important}.inf-sub{color:#8a93a6;margin:.2rem 0}" +
+    ".inf-emb{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:.5rem}" +
+    ".inf-paso{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:.6rem .65rem;display:flex;flex-direction:column;gap:.2rem}" +
+    ".inf-n{font-size:1.5rem;font-weight:700;color:#fff;line-height:1}.inf-l{font-size:.78rem}.inf-p{font-size:.72rem;color:#8a93a6}" +
+    ".inf-bar{height:5px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}.inf-bar i{display:block;height:100%;background:#c9a96e}" +
+    ".inf-at,.inf-por{margin:0;padding-left:1.1rem}.inf-at li,.inf-por li{margin:.3rem 0;font-size:.88rem}.inf-at a{color:#c9d1e0;text-decoration:none}.inf-at a:hover{text-decoration:underline}.inf-at b,.inf-por b{color:#fff}.inf-mas{color:#8a93a6;list-style:none}" +
+    ".inf-t{border-collapse:collapse;width:100%;font-size:.86rem}.inf-t th,.inf-t td{text-align:left;padding:.4rem .5rem;border-bottom:1px solid rgba(255,255,255,.08)}.inf-t th{color:#8a93a6;font-weight:600}";
+  // Carga lo necesario para la línea de pasos y el informe (navegador, con la sesión del usuario).
+  async function cargarInforme(sb, desdeIso) {
+    async function lotes(arr, n, f) { var out = []; for (var i = 0; i < arr.length; i += n) { var r = await f(arr.slice(i, i + n)); if (r.error) throw r.error; out = out.concat(r.data || []); } return out; }
+    var rc = await sb.from("contactos").select("id,created_at,nombre,telefono,tipo,etapa,motivo_perdida,cerrado_at,asesor_id,fuente,canal,propiedad_id").gte("created_at", desdeIso).neq("tipo", "propietario").order("created_at", { ascending: false });
+    if (rc.error) throw rc.error;
+    var C = rc.data || [], ids = C.map(function (c) { return c.id; });
+    var res = await Promise.all([
+      lotes(ids, 60, function (l) { return sb.from("contacto_actividades").select("contacto_id,created_at,tipo,usuario_id,datos").in("contacto_id", l).order("created_at"); }),
+      lotes(ids, 80, function (l) { return sb.from("msj_conversaciones").select("id,contacto_id").in("contacto_id", l); }),
+      lotes(ids, 80, function (l) { return sb.from("contacto_seguimientos").select("contacto_id,hecho,hecho_at,hecho_por").in("contacto_id", l); }),
+      lotes(ids, 80, function (l) { return sb.from("citas").select("contacto_id,fecha_hora").in("contacto_id", l); }),
+      sb.from("perfiles_usuarios").select("id,nombre_completo,telefono").then(function (r) { return r.data || []; })
+    ]);
+    var msgs = await lotes(res[1].map(function (v) { return v.id; }), 20, function (l) { return sb.from("msj_mensajes").select("conversacion_id,direccion,herramienta_usada,created_at").in("conversacion_id", l).order("created_at"); });
+    var usuarios = {}, equipo = {}; res[4].forEach(function (u) { usuarios[u.id] = u.nombre_completo || ""; var d = String(u.telefono || "").replace(/\D/g, "").slice(-10); if (d.length === 10) equipo[d] = true; });
+    var idx = { acts: indexar(res[0], "contacto_id"), convs: indexar(res[1], "contacto_id"), segs: indexar(res[2], "contacto_id"), citas: indexar(res[3], "contacto_id"), msgs: indexar(msgs, "conversacion_id") };
+    return { C: C, idx: idx, usuarios: usuarios, esDelEquipo: function (c) { return !!equipo[String(c.telefono || "").replace(/\D/g, "").slice(-10)]; } };
+  }
+
   return {
     DIAS_DESCARTABLE: DIAS_DESCARTABLE, DIAS_EN_RIESGO: DIAS_EN_RIESGO, INICIO_CRM: INICIO_CRM,
     ETAPAS: ETAPAS, AVANZADAS: AVANZADAS, ESTADOS: ESTADOS, MOTIVOS: MOTIVOS,
     evaluar: evaluar, recorrido: recorrido, senales: senales, pendientes: pendientes, etapaAlcanzada: etapaAlcanzada,
     negocioDe: negocioDe, negocioProp: negocioProp, filtrar: filtrar, conteoEstados: conteoEstados, porInmueble: porInmueble,
     indexar: indexar, datosDe: datosDe, ymd: ymd, fechaTxt: fechaTxt, etapaNombre: etapaNombre, texto: texto,
-    PASOS: PASOS, EN_QUE_VA: EN_QUE_VA, pasos: pasos, htmlPasos: htmlPasos, CSS_PASOS: CSS_PASOS, hora: hora
+    PASOS: PASOS, EN_QUE_VA: EN_QUE_VA, pasos: pasos, htmlPasos: htmlPasos, CSS_PASOS: CSS_PASOS, hora: hora,
+    INICIO_LOMI: INICIO_LOMI, INICIO_INFORME: INICIO_INFORME, informe: informe, htmlInforme: htmlInforme, CSS_INFORME: CSS_INFORME, cargarInforme: cargarInforme, duracion: duracion
   };
 });
