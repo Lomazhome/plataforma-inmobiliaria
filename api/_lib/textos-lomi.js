@@ -93,4 +93,27 @@ const REGLAS = [
   "- Visitas: en esta etapa no agendas tú. Si el cliente quiere ver el inmueble, pide la autorización, su nombre, guárdalo con guardar_contacto y usa pasar_a_humano con motivo «visita» indicando el día y la franja que prefiere."
 ].join("\n");
 
-module.exports = { MENSAJES: MENSAJES, MENSAJES_LEGALES: MENSAJES_LEGALES, PREGUNTA_AUTORIZACION: PREGUNTA_AUTORIZACION, BOTONES_AUTORIZACION: BOTONES_AUTORIZACION, VERSION_TEXTO: VERSION_TEXTO, REGLAS: REGLAS, MARCA_PROMPT: MARCA_PROMPT, POLITICA_URL: POLITICA_URL, SITIO: SITIO };
+// Tono de temporada (Salomón, 23 dic 2026: «muy fraternales y navideños… incluido los saludos de Lomi»).
+// Se apaga solo al terminar el 6 de enero de 2027 (hora de Bogotá). No cambia ninguna regla de arriba.
+const TEMPORADA_HASTA = "2027-01-07T05:00:00Z";
+function deseoDeTemporada(ahora){
+  const d = new Date(new Date(ahora).getTime() - 5 * 3600000); // reloj de Bogotá
+  const mes = d.getUTCMonth() + 1, dia = d.getUTCDate();
+  if(mes === 12 && dia <= 25) return "¡Feliz Navidad!";
+  if(mes === 12) return "¡Felices fiestas y feliz año nuevo!";
+  return "¡Feliz año nuevo!";
+}
+function tonoDeTemporada(ahora){
+  const t = new Date(ahora || Date.now()).getTime();
+  if(!(t < Date.parse(TEMPORADA_HASTA))) return "";
+  const deseo = deseoDeTemporada(t);
+  return [
+    "TONO DE TEMPORADA (Navidad y año nuevo; no cambia ninguna de las reglas de arriba)",
+    "- Escribe con calidez fraternal y espíritu navideño y de año nuevo, sin alargar los mensajes: siguen siendo cortos.",
+    "- En tu primera respuesta de la conversación empieza con una línea breve que incluya «" + deseo + "» y luego responde como siempre.",
+    "- Cuando te despidas, agrega en la misma línea un deseo corto como «" + deseo + "».",
+    "- Solo una vez por mensaje y sin repetirlo en cada respuesta. Se mantienen la pregunta de cierre de la regla 5 y el límite de emojis."
+  ].join("\n");
+}
+
+module.exports = { TEMPORADA_HASTA: TEMPORADA_HASTA, tonoDeTemporada: tonoDeTemporada, deseoDeTemporada: deseoDeTemporada, MENSAJES: MENSAJES, MENSAJES_LEGALES: MENSAJES_LEGALES, PREGUNTA_AUTORIZACION: PREGUNTA_AUTORIZACION, BOTONES_AUTORIZACION: BOTONES_AUTORIZACION, VERSION_TEXTO: VERSION_TEXTO, REGLAS: REGLAS, MARCA_PROMPT: MARCA_PROMPT, POLITICA_URL: POLITICA_URL, SITIO: SITIO };

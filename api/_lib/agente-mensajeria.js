@@ -622,8 +622,10 @@ function crearAgente(dep){
 
     // Prompt del sistema: reglas fijas + ficha editable + estado de la conversación.
     const ejemplos = elegirCorrecciones(await repo.correcciones(), textoCliente);
+    const temporada = T.tonoDeTemporada ? T.tonoDeTemporada(ahora()) : "";
     let sistema = [
       T.REGLAS,
+      temporada ? "\n" + temporada : "",
       "",
       "FICHA DE " + String(config.nombre_agente || "Lomi").toUpperCase() + " (lo que sabes de LoMaz Home)",
       config.ficha || "",

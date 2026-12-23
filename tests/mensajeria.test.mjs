@@ -649,3 +649,17 @@ test("si el cliente responde la plantilla del primer mensaje, Lomi sabe qué le 
   assert.equal(p.messages[0].role, "user");
   assert.match(p.messages[0].content, /Mejor fin de semana/);
 });
+
+test("tono navideño: va en el prompt hasta el 6 de enero de 2027 y se apaga solo después", async () => {
+  const navidad = claudeFalso([texto("¡Feliz Navidad! Cuéntame qué buscas.")]);
+  await crearAgente({ repo: repoFalso(), claude: navidad, ahora: () => new Date("2026-12-23T18:00:00Z") }).atender(msg("Hola"));
+  assert.match(navidad.pedidos[0].system, /TONO DE TEMPORADA[\s\S]*«¡Feliz Navidad!»/);
+  assert.ok(navidad.pedidos[0].system.indexOf(T.MARCA_PROMPT) < navidad.pedidos[0].system.indexOf("TONO DE TEMPORADA"), "las reglas fijas siguen primero");
+  const anio = claudeFalso([texto("Hola")]);
+  await crearAgente({ repo: repoFalso(), claude: anio, ahora: () => new Date("2027-01-02T15:00:00Z") }).atender(msg("Hola"));
+  assert.match(anio.pedidos[0].system, /«¡Feliz año nuevo!»/);
+  const despues = claudeFalso([texto("Hola")]);
+  await crearAgente({ repo: repoFalso(), claude: despues, ahora: () => new Date("2027-01-07T05:00:01Z") }).atender(msg("Hola"));
+  assert.doesNotMatch(despues.pedidos[0].system, /TONO DE TEMPORADA/);
+  assert.equal(T.deseoDeTemporada("2026-12-26T15:00:00Z"), "¡Felices fiestas y feliz año nuevo!");
+});

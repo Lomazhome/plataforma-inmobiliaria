@@ -8,6 +8,15 @@
 // El asesor lo ve en su WhatsApp y lo puede cambiar antes de enviarlo: aquí no se envía nada.
 // Lo usa api/mensajeria-simulador.js con { modo: "mensaje_asesor", contacto_id }.
 
+const T = require("./textos-lomi.js");
+
+// En Navidad y año nuevo el mensaje lleva un deseo breve (Salomón, 23 dic 2026); se apaga solo el 7 ene 2027.
+function sistemaConTemporada(ahora){
+  const t = new Date(ahora || Date.now()).getTime();
+  if(!(t < Date.parse(T.TEMPORADA_HASTA))) return SISTEMA;
+  return SISTEMA + "\n\nTEMPORADA: estamos en Navidad y año nuevo. Escribe con calidez fraternal y agrega un deseo breve como «" + T.deseoDeTemporada(t) + "», sin alargar el mensaje.";
+}
+
 function limpio(t, max){ return String(t || "").replace(/\s+/g, " ").trim().slice(0, max || 300); }
 
 // «Salomón Mazabell Torres Barrera» → «Salomón Mazabell».
@@ -71,7 +80,7 @@ function crearMensajeAsesor(dep){
       "\nResumen que dejó Lomi: " + (resumen || "sin resumen") + "\nFicha del inmueble: " + datosDeFicha(ficha) +
       "\n\nConversación con Lomi (de la más antigua a la más reciente):\n" + charla;
     try{
-      const r = await dep.claude({ system: SISTEMA, messages: [{ role: "user", content: pedido }], max_tokens: 2000 });
+      const r = await dep.claude({ system: sistemaConTemporada(dep.ahora ? dep.ahora() : Date.now()), messages: [{ role: "user", content: pedido }], max_tokens: 2000 });
       const texto = limpio(((r && r.content) || []).filter(function(b){ return b.type === "text"; }).map(function(b){ return b.text; }).join(" "), 900)
         .replace(/^["«]|["»]$/g, "");
       if(texto.length < 20) return { ok: true, texto: respaldo, hilo: false, motivo: "texto_corto:" + String(r && r.stop_reason) + ":" + ((r && r.content) || []).map(function(b){ return b.type; }).join(",") };
