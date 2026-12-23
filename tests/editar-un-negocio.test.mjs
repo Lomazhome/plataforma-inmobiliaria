@@ -25,7 +25,7 @@ function pagina({ fallar, fila = {}, historial = [], avisosFR = [], frLento, mar
   const p = { m, marcado, existe, auto: true, dichos: [], preguntas: [] };
   const documento = {
     readyState: "loading", addEventListener() {},
-    getElementById: (id) => (id === "ch-fincaraiz" ? { checked: p.marcado } : null),
+    getElementById: (id) => (id === "ch-fincaraiz" ? { checked: p.marcado } : id === "ch-metrocuadrado" ? { checked: !!p.marcadoMC } : null),
     createElement() {
       const e = { style: {}, addEventListener: (_t, fn) => { e.clic = fn; }, set textContent(v) { e.innerHTML = v; } };
       return e;
@@ -50,6 +50,7 @@ function pagina({ fallar, fila = {}, historial = [], avisosFR = [], frLento, mar
     fetch: async (url, o) => { const r = await m.llamar(url.split("/functions/v1/")[1], JSON.parse(o.body)); return { status: r.status, json: async () => r.json }; }
   });
   ctx.window = ctx;
+  ctx.publicarEnMetrocuadrado = async (id) => { const r = await m.llamar("metrocuadrado-integracion/publish", { propertyId: id }); return { ok: !!r.json.ok, msg: "Publicado en Metrocuadrado correctamente." }; };
   vm.runInContext(leer("lomaz-par.js"), ctx);
   vm.runInContext(fnSincronizar + "\nwindow.sincronizarPortalesDePropiedad = sincronizarPortalesDePropiedad;", ctx);
   vm.runInContext(bloqueDe("LoMaz Home - PORTALES dentro de la EDICION"), ctx);
@@ -61,7 +62,7 @@ function pagina({ fallar, fila = {}, historial = [], avisosFR = [], frLento, mar
     await ctx.lmzActualizarPortalesAlEditar(ID, data, antes);
     return p.dichos.at(-1);
   };
-  p.accion = async (a) => { await ctx.lmzActualizarPortalesAlEditar(ID, { ...m.propiedades[0], estado: "" }, m.propiedades[0]); p.m.llamadas.length = 0; await ctx.lmzAccionPortal("fincaraiz", a); };
+  p.accion = async (a, portal = "fincaraiz") => { p.auto = false; p.aprueba = false; await ctx.lmzActualizarPortalesAlEditar(ID, { ...m.propiedades[0], estado: "" }, m.propiedades[0]); p.m.llamadas.length = 0; p.aprueba = true; await ctx.lmzAccionPortal(portal, a); };
   p.enviados = (accion) => m.llamadas.filter((x) => x.ruta === "publicar-en-fincaraiz" && (accion ? x.c.accion === accion : !x.c.accion)).map((x) => x.c);
   p.ahora = () => m.propiedades[0].publicado_portales.find((x) => x.portal === "fincaraiz");
   return p;
@@ -249,4 +250,36 @@ test("si cambia de venta a arriendo, no manda el canon al aviso de venta", async
   q.auto = true;
   await q.guardar({ precio: 3600000 });
   assert.equal(q.m.llamadas.length, 0);
+});
+
+// ---------- Metrocuadrado: el último envío falló, pero el aviso existe (caso 21 Ángeles, 15/12/2026) ----------
+function paginaMC(estadoMC = "publicado", codigo = "20387-M1") {
+  const p = pagina({ fila: { metro_realestate_id: codigo, metro_status: estadoMC, metro_city_id: 1, metro_zone_id: 1, metro_sector_id: 1 },
+    historial: [{ portal: "metrocuadrado", estado: "activo", mensaje: " | Publicado en Metrocuadrado correctamente. Código Metrocuadrado: 20387-M1", fecha: "2026-12-15T22:32:05.154Z" },
+      { portal: "metrocuadrado", estado: "error", mensaje: " | No hay cupo disponible para publicar.", fecha: "2026-12-15T22:32:05.727Z" }] });
+  if (codigo) p.m.mc.push({ codigo, id: ID, oferta: "venta", precio: 1, estado: estadoMC });
+  p.marcadoMC = true;
+  p.rutas = () => p.m.llamadas.map((x) => x.ruta);
+  return p;
+}
+
+test("Metrocuadrado con el último envío en error actualiza el aviso que ya existe", async () => {
+  const p = paginaMC();
+  await p.guardar({ precio: 480000000 });
+  assert.deepEqual(p.rutas(), ["metrocuadrado-integracion/update"]);
+  assert.deepEqual(p.m.mc.map((x) => [x.codigo, x.precio]), [["20387-M1", 480000000]]);
+});
+
+test("«Reintentar» en Metrocuadrado también actualiza el aviso que ya existe", async () => {
+  const p = paginaMC();
+  await p.accion("reintentar", "metrocuadrado");
+  assert.deepEqual(p.rutas(), ["metrocuadrado-integracion/update"]);
+  assert.equal(p.m.mc.length, 1);
+});
+
+test("sin aviso, o con el aviso retirado, Metrocuadrado sí publica uno nuevo", async () => {
+  for (const p of [paginaMC(undefined, null), paginaMC("despublicado")]) {
+    await p.guardar();
+    assert.deepEqual(p.rutas(), ["metrocuadrado-integracion/publish"]);
+  }
 });

@@ -1458,6 +1458,9 @@ try {
   function activo(e){ return ACT.indexOf(String(e||"").toLowerCase().replace(/\s+/g,"_")) !== -1; }
   function pausado(e){ return /^(pausado|pausada|inactivo)$/i.test(String(e||"")); }
   function retirado(e){ return /^(retirado|retirada|eliminado)$/i.test(String(e||"")); }
+  // Metrocuadrado: el ultimo envio fallo, pero el aviso existe (tiene codigo y no se ha retirado).
+  // Se actualiza ese aviso; publicarlo otra vez lo duplicaria. (23/12/2026)
+  function metroConAviso(r){ return r.portal==="metrocuadrado" && /^error$/i.test(String(r.estado||"")) && !!window.__LMZ_METRO && !window.__LMZ_METRO_FUERA; }
   function esc(s){ var d=document.createElement("div"); d.textContent=(s==null?"":String(s)); return d.innerHTML; }
   function fmtFecha(f){ try{ return new Date(f).toLocaleDateString("es-CO",{day:"2-digit",month:"short",year:"numeric"}); }catch(_e){ return ""; } }
   function nombre(p){ return (P[p]&&P[p].name)||p; }
@@ -1471,8 +1474,9 @@ try {
     q.data.forEach(function(r){ var k=String(r.portal||"").toLowerCase(); if(!k) return; if(last[k] && (last[k].fecha||"")>(r.fecha||"")) return; last[k]=r; });
     var ids={};
     try{
-      var pr=await c.from("propiedades").select("publicado_portales,metro_realestate_id").eq("id",EDIT_ID).single();
+      var pr=await c.from("propiedades").select("publicado_portales,metro_realestate_id,metro_status").eq("id",EDIT_ID).single();
       window.__LMZ_METRO=(pr.data&&pr.data.metro_realestate_id)||null;
+      window.__LMZ_METRO_FUERA=!!(pr.data&&pr.data.metro_status==="despublicado");
       var arr=(pr.data&&pr.data.publicado_portales)||[];
       if(Array.isArray(arr)) arr.forEach(function(x){ if(x&&x.portal) ids[String(x.portal).toLowerCase()]=x; });
     }catch(_e){}
@@ -1733,6 +1737,11 @@ try {
       return {ok:false,msg:String(j.msg||j.error||("HTTP "+o.status)).substring(0,300)};
     }
     if(portal==="metrocuadrado"){
+      if(accion==="reintentar" && metroConAviso(r)){
+        var o1=await llamar("metrocuadrado-integracion/update",{propertyId:EDIT_ID});
+        if(o1.status<300) return {ok:true,msg:"Aviso actualizado en Metrocuadrado."};
+        return {ok:false,msg:String((o1.json&&(o1.json.error||JSON.stringify(o1.json)))||("HTTP "+o1.status)).substring(0,300)};
+      }
       if(accion==="reactivar"||accion==="reintentar"){
         if(typeof window.publicarEnMetrocuadrado!=="function") return {ok:false,msg:"La publicación de Metrocuadrado no esta disponible en esta página."};
         // Metrocuadrado exige Region/Ciudad/Zona/Sector: se guarda lo elegido en el formulario antes de reenviar.
@@ -1838,7 +1847,7 @@ try {
     var lista=await leer(); window.__LMZ_LISTA=lista;
     var cambios=window.LomazPar?LomazPar.cambiosAlEditar(antes,data):{};
     // Un aviso de Finca Raíz que existe pero no recibio la ultima actualizacion tambien se vuelve a intentar.
-    function porCorregir(r){ return r.portal==="fincaraiz" && r.estado==="error" && !!r.listing_id && data.estado==="activa"; }
+    function porCorregir(r){ return metroConAviso(r) || (r.portal==="fincaraiz" && r.estado==="error" && !!r.listing_id && data.estado==="activa"); }
     // Si Finca Raíz no se envia, queda anotado que sus fotos o su negocio estan atrasados.
     async function sinEnviarFinca(){ if(window.LomazPar && lista.some(function(r){ return r.portal==="fincaraiz"; })) await finca(propId,"anotar",cambios); }
     var cands=lista.filter(function(r){ var m=P[r.portal]; if(!(m && m.tipo!=="manual" && (activo(r.estado)||porCorregir(r)))) return false;
