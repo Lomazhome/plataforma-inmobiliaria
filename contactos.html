@@ -72,6 +72,21 @@ button{font-family:var(--sans)}
 
 /* Lista de contactos */
 .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:.7rem}
+/* Tablero por etapas (23 dic 2026): arrastrar una tarjeta a otra columna cambia la etapa */
+.todos-bar{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;margin-bottom:.6rem}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.seg button{background:transparent;border:0;color:var(--txt-soft);padding:.5rem 1rem;font-size:.84rem;font-weight:600;cursor:pointer;min-height:38px;font-family:inherit}
+.seg button.on{background:rgba(201,169,110,.16);color:var(--gold)}
+.board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(230px,1fr);gap:.6rem;overflow-x:auto;padding-bottom:.6rem;align-items:start}
+.bcol{background:rgba(255,255,255,.025);border:1px solid var(--line);border-top:3px solid var(--ec);border-radius:var(--r);padding:.55rem;min-height:140px;transition:background .15s}
+.bcol.over{background:rgba(201,169,110,.10)}
+.bcol h4{margin:0 0 .5rem;font-size:.82rem;font-weight:600;color:var(--txt);display:flex;justify-content:space-between}
+.bcol h4 span{color:var(--txt-soft);font-weight:500}
+.bcard{background:var(--navy-2);border:1px solid var(--line);border-left:3px solid var(--tc);border-radius:var(--r-sm);padding:.55rem .6rem;margin-bottom:.45rem;cursor:grab;font-size:.82rem}
+.bcard:active{cursor:grabbing}.bcard.drag{opacity:.4}
+.bcard .n{color:var(--txt);font-weight:600}.bcard .m{color:var(--txt-soft);font-size:.76rem;margin-top:.15rem}
+.bcard .x{font-size:.74rem;margin-top:.25rem;color:var(--txt-soft)}.bcard .x.late{color:#ff8a80}.bcard .x.today{color:var(--gold)}
+.bvacio{color:var(--txt-mute);font-size:.76rem;text-align:center;padding:.8rem 0}
 .card{background:linear-gradient(180deg,#162540 0%,#0F1E36 100%);border:1px solid var(--line);border-radius:var(--r);padding:1rem 1rem .9rem;position:relative;cursor:pointer;transition:border-color .18s,transform .18s;border-left:4px solid var(--tc,var(--c-otro))}
 .card:hover{border-color:var(--gold);transform:translateY(-1px)}
 .card .top{display:flex;align-items:flex-start;justify-content:space-between;gap:.6rem}
@@ -275,10 +290,12 @@ function lhInstalarApp(){var e=window.__lhInstalar;if(!e)return;e.prompt();e.use
 
   <!-- TODOS -->
   <div class="view" id="vTodos">
+    <div class="todos-bar"><div class="seg" role="group" aria-label="Cómo ver"><button type="button" id="bModoLista" class="on" onclick="modoTodos('lista')">Lista</button><button type="button" id="bModoTablero" onclick="modoTodos('tablero')">Tablero</button></div><button type="button" class="btn sm" id="btnExcel" style="display:none" onclick="exportarExcel()" title="Solo administradores">Descargar Excel</button></div>
     <div class="search"><input type="search" id="q" placeholder="Buscar por nombre, teléfono, zona o inmueble…" oninput="pintarLista()"></div>
     <div class="chips" id="chipsTipo"></div>
     <div class="chips" id="chipsEtapa"></div>
     <div class="list" id="lista"></div>
+    <div class="board" id="tablero" hidden></div>
   </div>
 
   <!-- AGENDA -->
@@ -539,7 +556,7 @@ function videoDe(c){
   const {data:{session}}=await sb.auth.getSession();
   if(!session){const cid=new URLSearchParams(location.search).get('id');location.href='login.html'+(cid?'?contacto='+encodeURIComponent(cid):'');return;}
   uid=session.user.id;
-  try{const{data:pf}=await sb.from('perfiles_usuarios').select('nombre_completo,rol_id').eq('id',uid).single();if(pf){yo.nombre=pf.nombre_completo||session.user.email;yo.admin=[1,4,6].includes(pf.rol_id);}}catch(e){}
+  try{const{data:pf}=await sb.from('perfiles_usuarios').select('nombre_completo,rol_id').eq('id',uid).single();if(pf){yo.nombre=pf.nombre_completo||session.user.email;yo.admin=[1,4,6].includes(pf.rol_id);yo.rol=pf.rol_id;}}catch(e){}
   await cargarTodo();
   verTab(location.hash==='#todos'?'todos':'hoy');
   const abrir=new URLSearchParams(location.search).get('id'); if(abrir) abrirFicha(abrir);
@@ -798,7 +815,7 @@ function filtrados(){
   const q=($('q').value||'').toLowerCase().trim();
   return C.filter(c=>{
     if(filtroTipo&&c.tipo!==filtroTipo)return false;
-    if(filtroEtapa==='activos'?!activo(c):c.etapa!==filtroEtapa)return false;
+    if(filtroEtapa!=='__todas'&&(filtroEtapa==='activos'?!activo(c):c.etapa!==filtroEtapa))return false;
     if(q){const blob=[c.nombre,c.telefono,c.email,c.zona,c.zonas_interes,c.tipo_inmueble,c.direccion,propTitulo(c.propiedad_id),c.notas,c.mensaje].join(' ').toLowerCase();if(!blob.includes(q))return false;}
     return true;
   });
@@ -818,7 +835,14 @@ function tarjeta(c){
     pasosDe(c)+
     '<div class="row"><div class="next '+cls+'">'+esc(next)+'</div><div style="display:flex;align-items:center;gap:.4rem"><span class="hint">'+hace(c.updated_at||c.created_at)+'</span><span class="av" title="'+esc(nombreUsuario(c.asesor_id))+'">'+esc(c.asesor_id?iniciales(nombreUsuario(c.asesor_id)):'·')+'</span></div></div></div>';
 }
+let MODO_TODOS='lista';try{MODO_TODOS=localStorage.getItem('lhContactosModo')==='tablero'?'tablero':'lista';}catch(e){}
+function modoTodos(m){MODO_TODOS=m==='tablero'?'tablero':'lista';try{localStorage.setItem('lhContactosModo',MODO_TODOS);}catch(e){}pintarLista();}
 function pintarLista(){
+  const tab=MODO_TODOS==='tablero';
+  $('bModoLista').classList.toggle('on',!tab);$('bModoTablero').classList.toggle('on',tab);
+  $('lista').hidden=tab;$('tablero').hidden=!tab;$('chipsEtapa').style.display=tab?'none':'';
+  $('btnExcel').style.display=puedeExportar()?'':'none';
+  if(tab){pintarTablero();return;}
   const arr=filtrados();
   if(!arr.length){$('lista').innerHTML='<div class="empty" style="grid-column:1/-1"><b>Nada por aquí</b>'+(C.length?'Prueba otro filtro o búsqueda.':'Toca «+ Nuevo contacto» para empezar.')+'</div>'+pieAntiguos();return;}
   // Orden: lo más urgente primero
@@ -828,6 +852,60 @@ function pintarLista(){
 function pieAntiguos(){
   const n=CALL.filter(c=>!desdeInicio(c)).length;if(!n)return '';
   return '<div class="hint" style="grid-column:1/-1;text-align:center;margin-top:.6rem"><a href="#" onclick="verAntiguos();return false" style="color:var(--gold)">'+(VER_ANT?'Ocultar los '+n+' contactos de antes del 17 de diciembre':'Ver '+n+' contacto'+(n!==1?'s':'')+' de antes del 17 de diciembre')+'</a></div>';
+}
+/* ---------- TABLERO: una columna por etapa; arrastrar cambia la etapa ---------- */
+function filtradosTablero(){const f=filtroEtapa;filtroEtapa='__todas';try{return filtrados();}finally{filtroEtapa=f;}}
+function proximoDe(c){
+  if(c.proxima_fecha){const d=diasHasta(c.proxima_fecha);return {t:(c.proxima_accion||'Seguimiento')+' · '+(d<0?'atrasado':d===0?'hoy':fechaCorta(c.proxima_fecha)),cls:d<0?'late':d===0?'today':''};}
+  if(c.etapa==='nuevo')return {t:'Escribirle hoy',cls:'today'};
+  return {t:'',cls:''};
+}
+function pintarTablero(){
+  const arr=filtradosTablero(),hace30=Date.now()-30*86400000;
+  $('tablero').innerHTML=ETAPAS.map(e=>{
+    let col=arr.filter(c=>c.etapa===e.k);
+    // Cerrados y perdidos: solo los del último mes, para que el tablero no se llene de lo viejo.
+    if(!activo({etapa:e.k}))col=col.filter(c=>new Date(c.updated_at||c.created_at).getTime()>=hace30);
+    col.sort((a,b)=>urgencia(b)-urgencia(a));
+    return '<div class="bcol" style="--ec:'+e.c+'" data-k="'+e.k+'" ondragover="sobreCol(event,this)" ondragleave="this.classList.remove(\'over\')" ondrop="soltarEn(event,this)">'+
+      '<h4>'+esc(e.n)+' <span>'+col.length+'</span></h4>'+
+      (col.length?col.map(c=>{const tp=tipoDe(c),px=proximoDe(c),prop=propTitulo(c.propiedad_id);
+        return '<div class="bcard" style="--tc:'+tp.c+'" draggable="true" data-id="'+esc(c.id)+'" ondragstart="tomar(event,this)" ondragend="this.classList.remove(\'drag\')" onclick="abrirFicha(\''+c.id+'\')">'+
+          '<div class="n">'+esc(c.nombre)+'</div><div class="m">'+esc(tp.n)+(prop?' · '+esc(prop):'')+'</div>'+(px.t?'<div class="x '+px.cls+'">'+esc(px.t)+'</div>':'')+'</div>';}).join(''):'<div class="bvacio">Arrastra aquí</div>')+
+      '</div>';
+  }).join('');
+}
+function tomar(ev,el){ev.dataTransfer.effectAllowed='move';ev.dataTransfer.setData('text/plain',el.dataset.id);el.classList.add('drag');}
+function sobreCol(ev,el){ev.preventDefault();ev.dataTransfer.dropEffect='move';el.classList.add('over');}
+async function soltarEn(ev,el){
+  ev.preventDefault();el.classList.remove('over');
+  const id=ev.dataTransfer.getData('text/plain'),k=el.dataset.k,c=buscar(id);
+  if(!c||c.etapa===k)return;
+  // Perdido y Cerrado piden el motivo o el precio, igual que en la ficha.
+  if(k==='perdido'||k==='cerrado'){cur=c;cambiarEtapa(k);return;}
+  const {error}=await sb.from('contactos').update({etapa:k,asesor_id:c.asesor_id||uid}).eq('id',id);
+  if(error){toast('Error: '+error.message);return;}
+  toast(primerNombre(c.nombre)+' → '+ETAPAS[ETAPA_IDX[k]].n);
+  EMB=null;await cargarTodo();
+}
+
+/* ---------- EXCEL: solo Salomón (admin) y Angélica (coordinadora). Lleva datos personales. ---------- */
+function puedeExportar(){return yo.rol===1||yo.rol===4;}
+function celdaCSV(v){let t=String(v==null?'':v).replace(/\r?\n/g,' ');if(/^[=+\-@\t]/.test(t))t="'"+t; // evita que Excel lo tome como fórmula
+  return /[;"]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t;}
+function filasExcel(arr){
+  const enc=['Nombre','Teléfono','Correo','Tipo','Etapa','Asesor','Inmueble','Llegó por','Fecha de llegada','Próxima acción','Fecha próxima acción','Autorizó datos'];
+  const filas=arr.map(c=>[c.nombre,tel10(c.telefono),c.email,tipoDe(c).n,etapaDe(c).n,c.asesor_id?nombreUsuario(c.asesor_id):'Sin asignar',propTitulo(c.propiedad_id),CANALES[c.canal]||FUENTES[c.fuente]||c.fuente||'',bogotaDia(c.created_at),c.proxima_accion||'',c.proxima_fecha||'',c.consent_at?'Sí':'No']);
+  return [enc].concat(filas).map(f=>f.map(celdaCSV).join(';')).join('\r\n');
+}
+function exportarExcel(){
+  if(!puedeExportar()){toast('Solo los administradores pueden descargar');return;}
+  const arr=MODO_TODOS==='tablero'?filtradosTablero():filtrados();
+  if(!arr.length){toast('No hay contactos para descargar con estos filtros');return;}
+  const blob=new Blob(['\ufeff'+filasExcel(arr)],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='contactos-lomaz-'+hoyISO()+'.csv';
+  document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);
+  toast(arr.length+' contacto'+(arr.length!==1?'s':'')+' descargado'+(arr.length!==1?'s':''));
 }
 function verAntiguos(){VER_ANT=!VER_ANT;C=baseC();pintarTodo();}
 function cambiarAsesor(v){ASESOR=v||'';try{localStorage.setItem('lhContactosAsesor',ASESOR);}catch(e){}C=baseC();pintarTodo();}
