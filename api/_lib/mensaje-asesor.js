@@ -10,11 +10,11 @@
 
 const T = require("./textos-lomi.js");
 
-// En Navidad y año nuevo el mensaje lleva un deseo breve (Salomón, 23 dic 2026); se apaga solo el 7 ene 2027.
+// En Navidad (hasta el 24 dic) y año nuevo (25 dic al 6 ene) el mensaje lleva un deseo breve (Salomón, 23 dic 2026).
 function sistemaConTemporada(ahora){
   const t = new Date(ahora || Date.now()).getTime();
   if(!(t < Date.parse(T.TEMPORADA_HASTA))) return SISTEMA;
-  return SISTEMA + "\n\nTEMPORADA: estamos en Navidad y año nuevo. Escribe con calidez fraternal y agrega un deseo breve como «" + T.deseoDeTemporada(t) + "», sin alargar el mensaje.";
+  return SISTEMA + "\n\nTEMPORADA: estamos en " + (T.enNavidad(t) ? "Navidad" : "año nuevo (la Navidad ya pasó)") + ". Escribe con calidez fraternal y agrega un deseo breve como «" + T.deseoDeTemporada(t) + "», sin alargar el mensaje.";
 }
 
 function limpio(t, max){ return String(t || "").replace(/\s+/g, " ").trim().slice(0, max || 300); }

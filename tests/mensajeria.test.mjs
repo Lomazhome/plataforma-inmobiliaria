@@ -661,5 +661,11 @@ test("tono navideño: va en el prompt hasta el 6 de enero de 2027 y se apaga sol
   const despues = claudeFalso([texto("Hola")]);
   await crearAgente({ repo: repoFalso(), claude: despues, ahora: () => new Date("2027-01-07T05:00:01Z") }).atender(msg("Hola"));
   assert.doesNotMatch(despues.pedidos[0].system, /TONO DE TEMPORADA/);
-  assert.equal(T.deseoDeTemporada("2026-12-26T15:00:00Z"), "¡Felices fiestas y feliz año nuevo!");
+  // Días de cambio, hora de Bogotá (ajuste de Salomón del 23 dic 2026)
+  const casos = [["2026-12-24T12:00:00-05:00", "¡Feliz Navidad!"], ["2026-12-24T23:59:00-05:00", "¡Feliz Navidad!"], ["2026-12-25T00:00:00-05:00", "¡Próspero año nuevo!"],
+    ["2026-12-31T23:00:00-05:00", "¡Próspero año nuevo!"], ["2027-01-01T00:30:00-05:00", "¡Feliz año nuevo!"], ["2027-01-06T23:59:00-05:00", "¡Feliz año nuevo!"]];
+  casos.forEach(([f, d]) => { assert.equal(T.deseoDeTemporada(f), d, f); assert.match(T.tonoDeTemporada(f), new RegExp(d.replace(/[¡!]/g, "."))); });
+  assert.match(T.tonoDeTemporada("2026-12-25T10:00:00-05:00"), /no hables de Navidad/);
+  assert.doesNotMatch(T.tonoDeTemporada("2026-12-24T10:00:00-05:00"), /no hables de Navidad/);
+  assert.equal(T.tonoDeTemporada("2027-01-07T00:00:00-05:00"), "");
 });
