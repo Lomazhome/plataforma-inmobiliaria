@@ -28,7 +28,7 @@ const MAX_RONDAS = 6;
 const MAX_FOTOS = 4;
 const MAX_CANDIDATOS = 3;
 const MAX_CORRECCIONES = 30;
-const MAX_MENSAJES_SALIDA = 4;
+const MAX_MENSAJES_SALIDA = 1; // Salomón, 23 dic 2026: un solo párrafo por respuesta, no varios mensajes seguidos
 
 /* ============================== Utilidades ============================== */
 
@@ -405,10 +405,25 @@ function crearAgente(dep){
     const cambios = { datos: datos, consentimientos: consentimientos };
     let propiedadActual = conv.propiedad_actual_id || null;
 
-    if(!conv.aviso_enviado_at){
-      salidas.push({ tipo: "texto", texto: mensajesFijos.aviso });
+    // Aviso de privacidad: si en este turno se pide la autorización, va dentro de ese mismo mensaje
+    // con botones; si no, sale corto al principio (ver ponerAvisoSiFalta). Un solo aviso por conversación.
+    let avisoPendiente = !conv.aviso_enviado_at;
+    function marcarAviso(){
       cambios.aviso_enviado_at = ahora().toISOString();
       datos.aviso_version = T.VERSION_TEXTO.aviso;
+      avisoPendiente = false;
+    }
+    function ponerAvisoSiFalta(){
+      if(!avisoPendiente) return;
+      salidas.unshift({ tipo: "texto", texto: mensajesFijos.aviso });
+      marcarAviso();
+    }
+    function mensajeAutorizacion(tipo){
+      const conAviso = avisoPendiente;
+      const texto = conAviso ? mensajesFijos.autorizacion_con_aviso : mensajesFijos["autorizacion_" + tipo];
+      datos.autorizacion_version = T.VERSION_TEXTO[tipo] + (conAviso ? " · " + T.VERSION_TEXTO.aviso : "");
+      if(conAviso) marcarAviso();
+      return { tipo: "botones", texto: texto, botones: T.BOTONES_AUTORIZACION, legal: true };
     }
 
     // Texto del cliente en este turno (si mandó varios seguidos, van juntos).
@@ -427,15 +442,16 @@ function crearAgente(dep){
       if(!decision && (seco === "si" || seco === "no")){
         const enviados = (await repo.historial(conv.id, 8)).filter(function(m){ return m.direccion === "salida"; });
         const ultimo = enviados[enviados.length - 1];
-        if(ultimo && ultimo.contenido === T.PREGUNTA_AUTORIZACION) decision = seco === "si" ? "autorizo" : "no_autorizo";
+        if(ultimo && String(ultimo.contenido || "").indexOf(T.PREGUNTA_AUTORIZACION) >= 0) decision = seco === "si" ? "autorizo" : "no_autorizo";
       }
     }
     if(decision){
       consentimientos[pendienteTipo] = {
         estado: decision, at: ahora().toISOString(), mensaje: entrada.idMensaje || null,
-        version: T.VERSION_TEXTO[pendienteTipo], politica: config.politica_version || null
+        version: datos.autorizacion_version || T.VERSION_TEXTO[pendienteTipo], politica: T.POLITICA_VERSION || config.politica_version || null
       };
       delete datos.autorizacion_pendiente;
+      delete datos.autorizacion_version;
       if(decision === "no_autorizo"){
         salidas.push({ tipo: "texto", texto: mensajesFijos.no_autorizo });
         cambios.estado = propiedadActual ? "informando" : "filtrando";
@@ -446,6 +462,7 @@ function crearAgente(dep){
 
     if(!textoCliente){
       salidas.push({ tipo: "texto", texto: mensajesFijos.solo_texto });
+      ponerAvisoSiFalta();
       return { salidas: salidas, herramientas: [], alertas: alertas, cambios: cambios };
     }
 
@@ -557,8 +574,7 @@ function crearAgente(dep){
         const tipo = args.tipo === "propietario" ? "propietario" : "interesado";
         if(consentimientos[tipo] && consentimientos[tipo].estado === "autorizo") return { ok: true, ya_autorizado: true };
         datos.autorizacion_pendiente = tipo;
-        salidas.push({ tipo: "texto", texto: mensajesFijos["autorizacion_" + tipo], legal: true });
-        salidas.push({ tipo: "botones", texto: T.PREGUNTA_AUTORIZACION, botones: T.BOTONES_AUTORIZACION });
+        salidas.push(mensajeAutorizacion(tipo));
         finTurno = true;
         return { ok: true, enviado: "texto de autorización con botones" };
       }
@@ -633,7 +649,9 @@ function crearAgente(dep){
       "ESTADO DE LA CONVERSACIÓN",
       "- Canal: " + conv.canal + ". Estado: " + (conv.estado || "nuevo") + ".",
       "- Autorización de datos: interesado = " + ((consentimientos.interesado || {}).estado || "sin pedir") + "; propietario = " + ((consentimientos.propietario || {}).estado || "sin pedir") + "." +
-        (datos.autorizacion_pendiente ? " Ya se le envió el texto de autorización (" + datos.autorizacion_pendiente + ") y aún no responde: no la vuelvas a pedir en este turno." : ""),
+        (datos.autorizacion_pendiente ? " Ya se le envió el texto de autorización (" + datos.autorizacion_pendiente + ") y aún no responde: no la vuelvas a pedir en este turno." : "") +
+        (!consentimientos.interesado && !consentimientos.propietario && !datos.autorizacion_pendiente && !datos.autorizacion_ofrecida ?
+          " Si en este turno ya sabes cuál es el inmueble, después de tu respuesta el código le envía la pregunta de autorización con botones: responde en una o dos líneas y no cierres con otra pregunta." : ""),
       datos.nombre ? "- Nombre del cliente: " + datos.nombre + "." : "- Aún no sabes el nombre del cliente.",
       datos.inmueble_no_disponible ? "- El inmueble que mencionó (LH-" + datos.inmueble_no_disponible + ") ya no está disponible." : "",
       avisoPortal && !fichaActual ? "- Este cliente llegó por un aviso de " + avisoPortal.portal + ": «" + avisoPortal.texto + "». Ese inmueble no está en tu inventario, así que no tienes su ficha. No le preguntes cuál inmueble es: ya lo dijo en el portal. Si responde cuándo puede visitarlo, quiere verlo o pregunta un dato que no tienes, pásalo al equipo con pasar_a_humano (motivo «visita» o «dato_faltante») y dile que el asesor le escribe por aquí." : "",
@@ -702,8 +720,7 @@ function crearAgente(dep){
        !consentimientos.interesado && !consentimientos.propietario && !datos.autorizacion_pendiente && !datos.autorizacion_ofrecida){
       datos.autorizacion_pendiente = "interesado";
       datos.autorizacion_ofrecida = true;
-      salidas.push({ tipo: "texto", texto: mensajesFijos.autorizacion_interesado, legal: true });
-      salidas.push({ tipo: "botones", texto: T.PREGUNTA_AUTORIZACION, botones: T.BOTONES_AUTORIZACION });
+      salidas.push(mensajeAutorizacion("interesado"));
       herramientas.push("autorizacion_automatica");
     }
 
@@ -717,6 +734,7 @@ function crearAgente(dep){
       else if(herramientas.indexOf("buscar_inmuebles") >= 0) cambios.estado = "identificando";
       else cambios.estado = "filtrando";
     }
+    ponerAvisoSiFalta();
     cambios.propiedad_actual_id = propiedadActual || null;
     return { salidas: salidas, herramientas: herramientas, alertas: alertas, cambios: cambios };
   }

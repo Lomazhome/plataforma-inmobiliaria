@@ -304,8 +304,11 @@ test("tras la primera información del inmueble, el código envía solo la autor
   const agente = crearAgente({ repo: repo, claude: claude });
   const r1 = await agente.atender(msg("Hola, me interesa el LH-7"));
   const t1 = textos(r1);
-  const iResp = t1.findIndex(function(t){ return /Colina Campestre/.test(t); }), iLegal = t1.indexOf(T.MENSAJES.autorizacion_interesado);
+  const iResp = t1.findIndex(function(t){ return /Colina Campestre/.test(t); }), iLegal = t1.indexOf(T.MENSAJES.autorizacion_con_aviso);
   assert.ok(iResp >= 0 && iLegal > iResp, "la autorización va después de la respuesta de Lomi");
+  assert.equal(t1.length, 2, "solo la respuesta y la pregunta con botones (el aviso va dentro de la pregunta)");
+  assert.ok(!t1.includes(T.MENSAJES.aviso));
+  assert.ok(r1.conversacion.aviso_enviado_at);
   assert.equal(r1.salidas.at(-1).tipo, "botones");
   assert.equal(r1.conversacion.datos.autorizacion_pendiente, "interesado");
   assert.equal(r1.conversacion.estado, "informando");
@@ -373,18 +376,19 @@ test("autorización con botones: Autorizo → se registra la prueba y se guarda 
   const r1 = await agente.atender(msg("quiero visitar el LH-7"));
   assert.equal(repo.st.contactos.length, 1, "el contacto existe desde el primer mensaje");
   assert.equal(repo.st.contactos[0].nombre, "Carlos");
-  const iLegal = r1.salidas.findIndex(function(s){ return s.texto === T.MENSAJES.autorizacion_interesado; });
-  const botones = r1.salidas[iLegal + 1];
-  assert.ok(iLegal >= 0, "el texto legal completo se envía");
-  assert.equal(botones.tipo, "botones", "los botones van justo después del texto legal");
-  assert.equal(botones.texto, T.PREGUNTA_AUTORIZACION);
+  const botones = r1.salidas.find(function(s){ return s.texto === T.MENSAJES.autorizacion_con_aviso; });
+  assert.ok(botones, "la pregunta con el aviso se envía");
+  assert.equal(botones.tipo, "botones", "un solo mensaje: pregunta y botones");
+  assert.ok(botones.texto.indexOf(T.PREGUNTA_AUTORIZACION) >= 0);
+  assert.equal(r1.salidas.filter(function(s){ return s.legal; }).length, 1);
   assert.deepEqual(botones.botones.map(function(b){ return b.id; }), ["autorizo", "no_autorizo"]);
   assert.equal(claude.pedidos.length, 1, "después de pedir la autorización Lomi espera la respuesta");
 
   const r2 = await agente.atender(msg("", { tipo: "boton", botonId: "autorizo", botonTitulo: "Autorizo", idMensaje: "wamid.BOTON1" }));
   assert.equal(r2.conversacion.consentimientos.interesado.estado, "autorizo");
   assert.equal(r2.conversacion.consentimientos.interesado.mensaje, "wamid.BOTON1");
-  assert.equal(r2.conversacion.consentimientos.interesado.version, T.VERSION_TEXTO.interesado);
+  assert.equal(r2.conversacion.consentimientos.interesado.version, T.VERSION_TEXTO.interesado + " · " + T.VERSION_TEXTO.aviso);
+  assert.equal(r2.conversacion.consentimientos.interesado.politica, T.POLITICA_VERSION);
 
   await agente.atender(msg("Carlos Pérez"));
   assert.equal(repo.st.contactos.length, 1);
@@ -418,20 +422,44 @@ test("los textos legales caben en WhatsApp: texto completo hasta 4.096 y pregunt
 
 test("el aviso y las autorizaciones no se pueden cambiar desde el panel", async () => {
   const repo = repoFalso();
-  repo.st.config.mensajes = { aviso: "Aviso inventado", autorizacion_interesado: "Autorización inventada", sin_dato: "Texto propio" };
+  repo.st.config.mensajes = { aviso: "Aviso inventado", autorizacion_interesado: "Autorización inventada", autorizacion_con_aviso: "Otra inventada", sin_dato: "Texto propio" };
   const claude = claudeFalso([usar("pedir_autorizacion", { tipo: "interesado" })]);
   const r = await crearAgente({ repo: repo, claude: claude }).atender(msg("quiero que me llamen"));
-  assert.equal(r.salidas[0].texto, T.MENSAJES.aviso);
-  assert.ok(r.salidas.some(function(s){ return s.texto === T.MENSAJES.autorizacion_interesado; }));
+  assert.ok(r.salidas.some(function(s){ return s.texto === T.MENSAJES.autorizacion_con_aviso; }));
   assert.ok(!r.salidas.some(function(s){ return /inventad/.test(s.texto || ""); }));
   assert.equal(r.conversacion.datos.aviso_version, T.VERSION_TEXTO.aviso);
 });
 
-test("el aviso de privacidad trae los datos de contacto del Responsable", () => {
-  assert.match(T.MENSAJES.aviso, /Salomón Mazabell Torres Barrera/);
-  assert.match(T.MENSAJES.aviso, /lomazhome@gmail\.com/);
-  assert.match(T.MENSAJES.aviso, /300 330 0343/);
-  assert.match(T.MENSAJES.aviso, /politica-de-datos\.html/);
+test("aviso y autorización cortos: LoMaz Home, finalidad, derechos, correo y política; sin el nombre de Salomón ni proveedores", () => {
+  ["aviso", "autorizacion_con_aviso"].forEach(function(k){
+    const t = T.MENSAJES[k];
+    assert.match(t, /LoMaz Home/);
+    assert.match(t, /inteligencia artificial/);
+    assert.match(t, /atender tu consulta/);
+    assert.match(t, /consultarlos, corregirlos o pedir que se borren/);
+    assert.match(t, /lomazhome@gmail\.com/);
+    assert.match(t, /politica-de-datos\.html/);
+    assert.doesNotMatch(t, /Salomón|Mazabell|300 330 0343|fuera de Colombia|Si sigues escribiendo/);
+    assert.ok(t.length <= 320, k + ": " + t.length);
+  });
+  assert.ok(T.MENSAJES.autorizacion_con_aviso.length <= 1024);
+  assert.equal(T.MENSAJES.autorizacion_con_aviso.indexOf("¿Autorizas el tratamiento de tus datos personales?") > 0, true);
+  assert.ok(T.MENSAJES.no_autorizo.length < 170);
+});
+
+test("Lomi te protege: no nombra a nadie del equipo, no admite culpas ni promete, y una queja pasa al equipo sin opinar", () => {
+  assert.match(T.REGLAS, /nunca nombras a una persona del equipo/);
+  assert.match(T.REGLAS, /nunca admites culpas/);
+  assert.match(T.REGLAS, /nunca prometes ni garantizas nada en su nombre/);
+  assert.match(T.REGLAS, /Lo paso al equipo para que lo revise/);
+  assert.match(T.REGLAS, /Un solo párrafo de máximo 3 líneas/);
+});
+
+test("primer mensaje sin inmueble: aviso corto antes de la respuesta; y Claude sabe que no debe cerrar con pregunta si viene la autorización", async () => {
+  const claude = claudeFalso([texto("¿Cuál viste?\n\nDime el barrio.")]);
+  const r = await crearAgente({ repo: repoFalso(), claude: claude }).atender(msg("Hola"));
+  assert.deepEqual(textos(r), [T.MENSAJES.aviso, "¿Cuál viste?\n\nDime el barrio."], "un párrafo de Claude sale en un solo mensaje");
+  assert.match(claude.pedidos[0].system || JSON.stringify(claude.pedidos[0]), /no cierres con otra pregunta/);
 });
 
 /* ---------- Límites que se verifican en código ---------- */
