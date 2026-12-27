@@ -202,7 +202,7 @@ function crearRepositorio(clave, base){
     },
 
     async contactoPorId(id){
-      const f = await sb.leer("contactos?id=eq." + e(id) + "&select=id,nombre,telefono,email,tipo,etapa,propiedad_id,canal,fuente,mensaje,notas,primer_mensaje");
+      const f = await sb.leer("contactos?id=eq." + e(id) + "&select=id,nombre,telefono,email,tipo,etapa,propiedad_id,canal,fuente,mensaje,notas,primer_mensaje,created_at,consent_at,asesor_id");
       return (f && f[0]) || null;
     },
 
@@ -282,6 +282,20 @@ function crearRepositorio(clave, base){
     async avisoDesde(contactoId, tipo, desde){
       const f = await sb.leer("contacto_actividades?contacto_id=eq." + e(contactoId) + "&datos->>aviso=eq." + e(tipo) + "&created_at=gte." + e(desde) + "&select=id&limit=1");
       return !!(f && f.length);
+    },
+
+    // Conversaciones de Lomi que esperan la autorización de datos (aviso al asesor, aviso-sin-autorizar.js).
+    async conversacionesSinAutorizar(desde, tope){
+      return (await sb.leer("msj_conversaciones?datos->>autorizacion_pendiente=not.is.null&atendido_por=eq.agente&contacto_id=not.is.null&updated_at=gte." + e(desde) +
+        "&select=id,contacto_id,datos,atendido_por,propiedad_actual_id,updated_at&order=updated_at.asc&limit=" + (tope || 30))) || [];
+    },
+
+    async mensajesDe(conversacionId){
+      return (await sb.leer("msj_mensajes?conversacion_id=eq." + e(conversacionId) + "&select=id,direccion,herramienta_usada,created_at&order=created_at.asc&limit=200")) || [];
+    },
+
+    async actividadesDe(contactoId){
+      return (await sb.leer("contacto_actividades?contacto_id=eq." + e(contactoId) + "&select=id,tipo,texto,usuario_id,datos,created_at&order=created_at.asc&limit=200")) || [];
     },
 
     async avisoYaEnviado(contactoId, tipo){

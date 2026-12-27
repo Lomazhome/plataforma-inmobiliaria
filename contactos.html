@@ -643,19 +643,24 @@ function htmlNuevo(c){const m=msgSeguimiento(c,0);const tp=tipoDe(c);
         pasosDe(c)+
         '<div class="msg" onclick="this.classList.toggle(\'open\')">'+esc(m)+'</div>'+
         '<div class="acts">'+(c.telefono?'<a class="btn wa sm" href="'+waLink(c.telefono,m)+'" target="_blank" onclick="marcarEscrito(\''+c.id+'\',0)"><i class=lzi data-i=chat></i> Escribirle</a>':'<span class="hint">Sin teléfono</span>')+
+        (ABIERTO[c.id]!=null?'<button class="btn gold sm" onclick="confirmarEscrito(\''+c.id+'\','+ABIERTO[c.id]+',this)">Sí, ya le escribí</button>':'')+
         btnLomi(c)+botonesRespaldo(c,m,true)+
         '<button class="btn sm" onclick="abrirFicha(\''+c.id+'\')">Abrir ficha</button><button class="btn sm" onclick="copiar(msgSeguimiento(C.find(x=>x.id===\''+c.id+'\'),0))">Copiar mensaje</button>'+btnEliminarLead(c)+'</div></div>';
 }
 /* Pestaña Nuevos: la lista de trabajo de quien contesta los leads. Se depura sola. */
+// Lead que figura como atendido pero no tiene ningún mensaje que conste (p. ej. el correo del portal
+// salió leído): vuelve a «Nuevos». Solo desde el 22 dic 2026, 1:37 p. m.
+const DESDE_SIN_MENSAJE='2026-12-22T18:37:00Z';
+function sinMensaje(c){return activo(c)&&c.etapa!=='nuevo'&&c.created_at>=DESDE_SIN_MENSAJE&&PS[c.id]&&PS[c.id].grupo==='sin_lomi';}
 function pintarNuevos(){
-  const arr=C.filter(c=>c.etapa==='nuevo'&&!c.proxima_fecha).sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
+  const arr=C.filter(c=>(c.etapa==='nuevo'&&!c.proxima_fecha)||sinMensaje(c)).sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
   $('nNuevos').textContent=arr.length;
   $('nuevosCont').innerHTML=arr.length?'<div class="hoy-sec"><h3>Leads sin contestar <span class="n">'+arr.length+'</span></h3><p class="sub">Toca «Escribirle», envía el mensaje y listo: el lead pasa solo a «Atendidos».</p>'+arr.map(htmlNuevo).join('')+'</div>'
     :'<div class="okday"><b>No hay leads sin contestar </b>Cuando llegue uno nuevo de los portales, aparece aquí.</div>';
 }
 /* Pestaña Atendidos: ya se les escribió y todavía no avanzan de etapa. */
 function pintarAtendidos(){
-  const arr=C.filter(c=>c.etapa==='contactado').sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
+  const arr=C.filter(c=>c.etapa==='contactado'&&!sinMensaje(c)).sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
   $('nAtendidos').textContent=arr.length;
   $('atendidosCont').innerHTML=arr.length?'<div class="hoy-sec"><h3>Leads atendidos <span class="n">'+arr.length+'</span></h3><p class="sub">Ya se les escribió. Si alguno responde y agenda, ábrelo y pásalo a «Cita».</p><div class="list">'+arr.map(tarjeta).join('')+'</div></div>'
     :'<div class="empty">Todavía no hay leads atendidos.</div>';
@@ -736,7 +741,7 @@ async function whatsHilo(ev,id){
   }catch(e){}
   const url=waLink(c.telefono,texto);
   if(w)w.location.href=url;else location.href=url;
-  try{await sb.from('contacto_actividades').insert([{contacto_id:c.id,usuario_id:uid,tipo:'whatsapp',texto:'Abrió WhatsApp desde la ficha'+(texto?' con el mensaje que sigue el hilo de Lomi':'')}]);}catch(e){}
+  try{await sb.from('contacto_actividades').insert([{contacto_id:c.id,usuario_id:uid,tipo:'whatsapp',texto:'Abrió WhatsApp desde la ficha'+(texto?' con el mensaje que sigue el hilo de Lomi':''),datos:{intento:true}}]);}catch(e){}
   return false;
 }
 async function enviarConLomi(id,btn){
@@ -757,13 +762,25 @@ async function enviarConLomi(id,btn){
   }catch(e){alert('No se pudo enviar. Revisa tu conexión e intenta de nuevo.');}
   finally{if(btn){btn.disabled=false;btn.innerHTML='<i class=lzi data-i=chat></i> Enviar con Lomi';}}
 }
+// Abrir WhatsApp no prueba que se le escribió (Salomón, 26 dic 2026): queda como intento y la tarjeta
+// pide confirmar con un clic. Solo al confirmar pasa a «Atendidos».
+const ABIERTO={};
 async function marcarEscrito(id,dia){
   const c=C.find(x=>x.id===id);if(!c)return;
+  ABIERTO[id]=dia;
+  try{await sb.from('contacto_actividades').insert([{contacto_id:id,usuario_id:uid,tipo:'whatsapp',texto:'Abrió WhatsApp para escribirle (día '+dia+')',datos:{intento:true}}]);}catch(e){}
+  setTimeout(pintarNuevos,300);
+}
+async function confirmarEscrito(id,dia,btn){
+  const c=C.find(x=>x.id===id);if(!c)return;
+  if(btn)btn.disabled=true;
   const seg=S.find(s=>s.contacto_id===id&&s.dia===dia);
   if(seg) await sb.from('contacto_seguimientos').update({hecho:true,hecho_at:new Date().toISOString(),hecho_por:uid}).eq('id',seg.id);
-  await sb.from('contacto_actividades').insert([{contacto_id:id,usuario_id:uid,tipo:'whatsapp',texto:'Envió mensaje de WhatsApp (día '+dia+')'}]);
+  const {error}=await sb.from('contacto_actividades').insert([{contacto_id:id,usuario_id:uid,tipo:'whatsapp',texto:'Le escribió por WhatsApp (día '+dia+')',datos:{confirmado:true}}]);
+  if(error){if(btn)btn.disabled=false;toast('No se pudo guardar: '+error.message);return;}
   if(c.etapa==='nuevo') await sb.from('contactos').update({etapa:'contactado',asesor_id:c.asesor_id||uid}).eq('id',id);
-  setTimeout(cargarTodo,800);
+  delete ABIERTO[id];toast('Anotado: le escribiste');
+  setTimeout(cargarTodo,500);
 }
 /* Respaldo cuando el número no tiene WhatsApp: llamar, correo o dejar la tarea de llamarlo. */
 function mailLink(c,msg){return 'mailto:'+String(c.email).replace(/[^a-zA-Z0-9@._+-]/g,'')+'?subject='+encodeURIComponent('LoMaz Home'+(propTitulo(c.propiedad_id)?' · '+propTitulo(c.propiedad_id):''))+'&body='+encodeURIComponent(msg||'');}
@@ -776,7 +793,7 @@ function botonesRespaldo(c,msg,conSinWa){
 }
 async function registrarIntento(id,medio){
   const c=C.find(x=>x.id===id);if(!c)return;
-  await sb.from('contacto_actividades').insert([{contacto_id:id,usuario_id:uid,tipo:medio==='llamada'?'llamada':'nota',texto:medio==='llamada'?'Lo llamó desde Contactos':'Le escribió al correo desde Contactos'}]);
+  await sb.from('contacto_actividades').insert([{contacto_id:id,usuario_id:uid,tipo:medio==='llamada'?'llamada':'nota',texto:medio==='llamada'?'Lo llamó desde Contactos':'Le escribió al correo desde Contactos',datos:{intento:true}}]);
 }
 async function sinWhatsapp(id){
   const c=C.find(x=>x.id===id);if(!c)return;
