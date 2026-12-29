@@ -23,6 +23,7 @@ const avisoAsesor = require("./aviso-asesor.js");
 const { envio } = require("./entregas-avisos.js");
 const { crearSegundoMensaje, PLANTILLA_SEGUNDO } = require("./segundo-mensaje.js");
 const { crearAvisoVolvio } = require("./volvio-a-escribir.js");
+const { crearAvisoSinAutorizar } = require("./aviso-sin-autorizar.js");
 
 const ANGELICA_ID = "49002dcd-76db-428e-b379-d510b522b984";
 const PLANTILLA_AVISO = "lead_lomi_asesor";
@@ -128,6 +129,7 @@ function crearPrimerosAuto(dep){
   const avisoSin = dep.avisoSinWhatsapp || crearAvisoSinWhatsapp({ repo: repo, enviarWhatsapp: dep.enviarWhatsapp });
   const segundo = dep.segundoMensaje || crearSegundoMensaje({ repo: repo, enviarWhatsapp: dep.enviarWhatsapp, ahora: ahora });
   const volvio = dep.avisoVolvio || (repo.volvieronEntre ? crearAvisoVolvio({ repo: repo, enviarWhatsapp: dep.enviarWhatsapp, ahora: ahora }) : null);
+  const sinAutorizar = dep.avisoSinAutorizar || (repo.conversacionesSinAutorizar ? crearAvisoSinAutorizar({ repo: repo, enviarWhatsapp: dep.enviarWhatsapp, ahora: ahora }) : null);
 
   async function correr(){
     const t = ahora();
@@ -174,6 +176,11 @@ function crearPrimerosAuto(dep){
     if(volvio){
       try{ const v2 = await volvio({ puedeEnviar: true }); r.volvieron = v2.volvieron; r.avisos_volvio = v2.avisados; }
       catch(e){ console.error("primeros-auto volvio:", String(e && e.message || "").slice(0, 120)); }
+    }
+    // Cliente que le contestó a Lomi pero no tocó «Autorizo»: aviso al asesor y a Angélica (26 dic 2026).
+    if(sinAutorizar){
+      try{ const s3 = await sinAutorizar({ puedeEnviar: true }); r.sin_autorizar = s3.sin_autorizar; r.avisos_sin_autorizar = s3.avisados; }
+      catch(e){ console.error("primeros-auto sin autorizar:", String(e && e.message || "").slice(0, 120)); }
     }
     return r;
   }
