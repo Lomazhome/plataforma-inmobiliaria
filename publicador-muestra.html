@@ -8,15 +8,16 @@
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,500&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet"/>
 <script>
 /* SOLO PARA LA COPIA DE PRUEBA: datos inventados, sin conexión con la base ni con las redes. */
+window.addEventListener("error",function(e){document.title="ERROR "+(e.message||e.target.src||e.target.href);},true);document.addEventListener("securitypolicyviolation",function(e){document.title="CSP "+e.blockedURI;});
 (function(){
   function lam(n,t){return "data:image/svg+xml;utf8,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350"><rect width="1080" height="1350" fill="#f4f3ef"/><rect x="80" y="80" width="920" height="6" fill="#c9a96e"/><text x="80" y="640" font-family="Georgia" font-size="96" fill="#0D1B2E">'+t+'</text><text x="80" y="1250" font-family="Arial" font-size="40" fill="#0D1B2E">Muestra '+n+'</text></svg>');}
   var F={"m/1.jpg":lam(1,"Requisitos"),"m/2.jpg":lam(2,"Codeudor"),"m/3.jpg":lam(3,"Documentos")}, V=0;
-  function pub(id,pieza,red,estado,mas){return Object.assign({id:id,pieza_id:pieza,red:red,codigo:"abc123",titulo:"Requisitos para arrendar un apartamento en Bogotá",formato:"carrusel",texto:"Antes de buscar apartamento, ten esto listo.\n\n1. Cédula.\n2. Certificado laboral.\n3. Extractos de los últimos tres meses.\n4. Datos del codeudor, si te lo piden.\n\nLa guía completa está en el enlace del primer comentario.\n\nTexto para "+red+".\n\n#ArriendosBogota #LoMazHome",comentario:"Guía completa en lomazhome.com",archivos:[1,2,3].map(function(n){return {ruta:"m/"+n+".jpg",tipo:"imagen",ancho:1080,alto:1350};}),portada:null,destino_url:"https://www.lomazhome.com/blog",clics:0,programada_para:"2027-01-15T17:00:00.000Z",estado:estado,nota:null,enlace:null,error:null,publicada_en:null,updated_at:"v1",faltan:[]},mas||{});}
+  function pub(id,pieza,red,estado,mas){return Object.assign({id:id,pieza_id:pieza,red:red,codigo:"abc123",titulo:"Requisitos para arrendar un apartamento en Bogotá",formato:"carrusel",texto:"Antes de buscar apartamento, ten esto listo.\n\n1. Cédula.\n2. Certificado laboral.\n3. Extractos de los últimos tres meses.\n4. Datos del codeudor, si te lo piden.\n\nLa guía completa está en el enlace del primer comentario.\n\nTexto para "+red+".\n\n#ArriendosBogota #LoMazHome",comentario:"Guía completa en lomazhome.com",archivos:[1,2,3].map(function(n){return {ruta:"m/"+n+".jpg",tipo:"imagen",ancho:1080,alto:1350};}),portada:null,destino_url:"https://www.lomazhome.com/blog",clics:0,programada_para:"2027-01-15T17:00:00.000Z",estado:estado,nota:null,enlace:null,error:null,publicada_en:null,aprobada_en:estado==="por_aprobar"?null:"2027-01-10T15:00:00Z",updated_at:"v1",faltan:[]},mas||{});}
   var P=[pub("a1","A","instagram","por_aprobar"),pub("a2","A","facebook","por_aprobar"),pub("a3","A","threads","por_aprobar"),
     pub("b1","B","instagram","por_aprobar",{titulo:"Contrato de arriendo de un local comercial",formato:"reel",archivos:[],faltan:["Falta subir el video"],programada_para:"2027-01-19T23:00:00.000Z",nota:"Más corto el comienzo"}),
     pub("c1","C","instagram","aprobada",{titulo:"Lista de chequeo para recibir un local"}),pub("c2","C","facebook","aprobada",{titulo:"Lista de chequeo para recibir un local"}),
     pub("d1","D","instagram","publicada",{titulo:"Pieza publicada de muestra",clics:12,interesados:2,enlace:"https://www.instagram.com/lomazhome/",publicada_en:"2026-12-20T17:00:00Z"})];
-  var C=[{red:"instagram",cuenta_nombre:"@lomazhome",estado:"activa",vence_en:null},{red:"facebook",cuenta_nombre:"LoMaz Home",estado:"activa",vence_en:null}];
+  var C=[{red:"instagram",cuenta_nombre:"@lomazhome",estado:"activa",vence_en:null,conectada_en:"2027-01-05T15:00:00Z"},{red:"facebook",cuenta_nombre:"LoMaz Home",estado:"activa",vence_en:null,conectada_en:"2027-01-05T15:00:00Z"}];
   window.SUPABASE_URL="x";window.SUPABASE_ANON_KEY="y";
   window.supabase={createClient:function(){return {auth:{getSession:async function(){return {data:{session:{access_token:"t",user:{email:"muestra",id:"1"}}}};}},
     storage:{from:function(){return {createSignedUrls:async function(r){return {data:r.map(function(x){return {path:x,signedUrl:F[x]};})};}};}},
@@ -362,5 +363,6 @@ var REGRESO={lista:"La cuenta quedó conectada.",a_medias:"Se conectó solo una 
 })();
 </script>
 <script src="lomaz-admin-nav.js" defer></script>
+<script>setTimeout(function(){var d=document.documentElement;if(!/^(ERROR|CSP)/.test(document.title))document.title="ancho "+innerWidth+" contenido "+d.scrollWidth+" body "+document.body.scrollWidth;},1500);</script>
 </body>
 </html>
