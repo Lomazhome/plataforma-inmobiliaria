@@ -128,7 +128,7 @@ async function bajar(blob, nombre) {
   if (globalThis.LomazReelBajar) return globalThis.LomazReelBajar(blob, nombre);
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nombre; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
 }
-function ventana(html, boton, f) { $("dlgF").innerHTML = html + '<div class="pie"><button type="button" class="btn btn-texto" data-hacer="cerrar">Cancelar</button>' + (boton ? '<button type="submit" class="btn btn-oro">' + boton + "</button>" : "") + "</div>"; $("dlgF").onsubmit = async e => { e.preventDefault(); $("dlg").close(); await f(); }; $("dlg").showModal(); }
+function ventana(html, boton, f) { $("dlgF").innerHTML = html + '<div class="pie"><button type="button" class="btn btn-texto" data-hacer="cerrar">' + (boton ? "Cancelar" : "Cerrar") + "</button>" + (boton ? '<button type="submit" class="btn btn-oro">' + boton + "</button>" : "") + "</div>"; $("dlgF").onsubmit = async e => { e.preventDefault(); $("dlg").close(); await f(); }; $("dlg").showModal(); }
 
 /* ---------- Botones ---------- */
 const HACER = {
