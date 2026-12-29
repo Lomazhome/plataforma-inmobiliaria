@@ -71,6 +71,10 @@
   ],
   "rewrites": [
     {
+      "source": "/api/empresas",
+      "destination": "/api/acm-comparables?modulo=empresas"
+    },
+    {
       "source": "/r/:codigo",
       "destination": "/api/redes?ir=:codigo"
     },

@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<meta name="robots" content="noindex,nofollow"/>
+<title>Buscador de empresas | LoMaz Home</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,500&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="lomaz-empresas.js"></script>
+<style>
+/* ===== Tokens LoMaz ===== */
+:root{--navy:#0D1B2E;--navy-2:#162540;--navy-3:#1d2e4d;--gold:#c9a96e;--gold-d:#a07840;--gold-l:#e8d5b0;--line:rgba(255,255,255,.10);--line-strong:rgba(201,169,110,.35);--txt:#f5f1ea;--txt-soft:#a8a29e;--txt-mute:#8d877f;--serif:'Cormorant Garamond',Georgia,serif;--sans:'Inter',system-ui,sans-serif;--expo:cubic-bezier(.16,1,.3,1)}
+:root{--mal:#f0b4b4}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{overflow-x:clip}
+body{font-family:var(--sans);background:var(--navy);color:var(--txt);min-height:100vh;-webkit-font-smoothing:antialiased;line-height:1.6}
+/* ===== Barra superior (la misma del panel) ===== */
+.topbar{position:fixed;top:0;width:100%;z-index:100;background:linear-gradient(180deg,#0A1626 0%,#0D1B2E 100%);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 24px;height:56px}
+.brand{display:flex;align-items:center;gap:.85rem;text-decoration:none}.brand-svg{width:42px;height:42px;flex-shrink:0}.brand-text{font-family:var(--serif);font-size:1.55rem;font-weight:500;letter-spacing:.5px;line-height:1}.brand-text .lo{color:var(--gold)}.brand-text .ho{color:#fff;font-family:var(--sans);font-size:.78rem;letter-spacing:6px;font-weight:400;display:block;margin-top:2px;text-transform:uppercase}.user-email{font-size:.88rem;color:var(--txt);font-weight:500;line-height:1.2}.user-role{font-size:.8125rem;color:var(--gold);letter-spacing:0;margin-top:2px}.btn-back{background:transparent;border:1px solid var(--line);color:var(--txt-soft);padding:.55rem 1.1rem;border-radius:8px;cursor:pointer;font-size:.82rem;font-weight:500;letter-spacing:.5px;transition:all .25s ease;font-family:var(--sans);text-decoration:none;white-space:nowrap}.btn-back:hover{border-color:var(--gold);color:var(--gold);background:rgba(201,169,110,.05)}
+.logo span{color:#c9a96e}
+.user-info{display:flex;align-items:center;gap:12px}
+.user-avatar{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#c9a96e,#a07840);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.85rem}
+.btn-back{background:transparent;border:1px solid var(--line);color:var(--txt-soft);padding:.55rem 1.1rem;border-radius:8px;cursor:pointer;font-size:.82rem;font-weight:500;letter-spacing:.5px;transition:all .25s ease;font-family:var(--sans);text-decoration:none;white-space:nowrap}.btn-back:hover{border-color:var(--gold);color:var(--gold);background:rgba(201,169,110,.05)}
+/* ===== Página ===== */
+.wrap{max-width:1080px;margin:0 auto;padding:96px 24px 128px}
+h1{font:500 clamp(2.2rem,6vw,3.25rem)/1.08 var(--serif);letter-spacing:-.01em;text-wrap:balance}
+.sub{margin-top:12px;color:var(--txt-soft);font-size:1.0625rem;max-width:56ch;text-wrap:pretty}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 20px;border-radius:12px;font:600 .875rem var(--sans);cursor:pointer;text-decoration:none;white-space:nowrap;border:1px solid transparent;transition:background-color .16s ease,border-color .16s ease,color .16s ease,transform .12s var(--expo)}
+.btn:active{transform:scale(.97)}
+.btn-oro{background:var(--gold);color:var(--navy)}
+.btn-linea{background:transparent;border-color:var(--line-strong);color:var(--gold-l)}
+.btn-texto{background:none;color:var(--txt-soft);padding:0 8px;font-weight:500}
+.btn[disabled]{opacity:.45;cursor:default}
+.vistas{display:flex;gap:4px;margin-top:40px;border-bottom:1px solid var(--line)}
+.vistas button{background:none;border:0;border-bottom:2px solid transparent;color:var(--txt-soft);font:500 1rem var(--sans);min-height:48px;padding:0 16px 0 0;margin-bottom:-1px;cursor:pointer}
+.vistas button+button{padding-left:16px}
+.vistas button[aria-selected=true]{color:var(--txt);border-bottom-color:var(--gold)}
+label.campo{display:block;font-size:.875rem;color:var(--txt-soft)}
+input[type=search],select,textarea{display:block;width:100%;margin-top:8px;border-radius:12px;border:1px solid var(--line);background:var(--navy-2);color:var(--txt);font:400 1rem/1.5 var(--sans);padding:12px;min-height:48px;color-scheme:dark}
+textarea{min-height:240px;resize:vertical;background:var(--navy)}
+/* ===== A quién se busca ===== */
+.pedido{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto;gap:16px;align-items:end;margin-top:32px}
+.pedido .btn{min-height:48px}
+.giros{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.giros button{background:none;border:1px solid var(--line);border-radius:999px;color:var(--txt-soft);font:500 .875rem var(--sans);min-height:44px;padding:0 16px;cursor:pointer;transition:border-color .16s ease,color .16s ease}
+.giros button[aria-pressed=true]{border-color:var(--gold);color:var(--txt);background:rgba(201,169,110,.12)}
+.ayuda{margin-top:12px;color:var(--txt-soft);font-size:.875rem;max-width:65ch;text-wrap:pretty}
+.filtros{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center;margin-top:24px;padding-top:16px;border-top:1px solid var(--line);font-size:.9375rem;color:var(--txt-soft)}
+.filtros label{display:inline-flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+.filtros input{width:20px;height:20px;accent-color:#c9a96e}
+.filtros select{width:auto;margin:0;min-height:44px;padding:8px 12px;font-size:.9375rem}
+/* ===== El sector: qué queda alrededor del inmueble ===== */
+.sector{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:48px;margin-top:32px;align-items:start}
+.radar{position:sticky;top:80px}
+.radar svg{width:100%;height:auto;display:block;overflow:visible}
+.radar .anillo{fill:none;stroke:var(--line-strong);stroke-width:1}
+.radar text{fill:var(--txt-soft);font:400 13px var(--sans)}
+.radar circle.p{fill:var(--txt-mute);cursor:pointer}
+.radar circle.p.bien{fill:var(--gold)}
+.radar p{margin-top:12px;color:var(--txt-soft);font-size:.875rem;text-wrap:pretty}
+.cuantas{display:flex;justify-content:space-between;gap:16px;align-items:center;flex-wrap:wrap;min-height:44px}
+.cuantas b{font-weight:600}
+.lista{list-style:none;margin-top:8px;border-top:1px solid var(--line)}
+.emp{padding:20px 0;border-bottom:1px solid var(--line);scroll-margin-top:80px}
+.emp .cab{display:flex;gap:16px;justify-content:space-between;align-items:baseline}
+.emp h3{font:500 1.0625rem/1.4 var(--sans);text-wrap:pretty;overflow-wrap:anywhere}
+.nivel{flex:none;font-size:.875rem;color:var(--txt-soft);font-variant-numeric:tabular-nums}
+.nivel.bien{color:var(--gold)}
+.meta,.por,.contacto{margin-top:4px;color:var(--txt-soft);font-size:.9375rem;max-width:65ch;text-wrap:pretty;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.contacto{color:var(--txt)}
+.fuente{margin-top:4px;color:var(--txt-soft);font-size:.8125rem}
+.emp a,.que a,.ayuda a{color:var(--gold);text-underline-offset:3px}
+.acc{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.acc select{width:auto;margin:0;min-height:44px;padding:8px 12px;font-size:.9375rem}
+.reg{margin-top:12px;font-size:.875rem;color:var(--txt-soft);max-width:65ch}
+.reg button{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);color:var(--txt);font:400 .9375rem/1.45 var(--sans);padding:12px 0;min-height:44px;cursor:pointer}
+.vacio{padding:24px 0;color:var(--txt-soft);max-width:60ch}
+.mal{color:var(--mal)}
+.pie-pag{margin-top:64px;color:var(--txt-soft);font-size:.8125rem;max-width:70ch;text-wrap:pretty}
+.pie-pag p+p{margin-top:8px}
+/* ===== Mensaje ===== */
+dialog{border:1px solid var(--line-strong);border-radius:16px;background:var(--navy-2);color:var(--txt);width:min(620px,calc(100vw - 32px));max-height:calc(100dvh - 32px);margin:auto}
+dialog::backdrop{background:rgba(5,10,18,.72)}
+.dlg{padding:24px}
+.dlg h2{font:500 1.5rem/1.2 var(--serif);text-wrap:balance}
+.que{color:var(--txt-soft);font-size:.9375rem;margin-top:8px}
+.faltan{margin-top:12px;padding-left:20px;color:var(--mal);font-size:.875rem}
+.pie{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:20px}
+.estado{min-height:1.5em;margin-top:12px;font-size:.875rem;color:var(--txt-soft)}
+#aviso{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--navy-3);border:1px solid var(--line-strong);border-radius:12px;padding:12px 20px;font-size:.9375rem;max-width:calc(100vw - 48px);z-index:200}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px;border-radius:4px}
+@media (hover:hover) and (pointer:fine){
+  .btn-oro:not([disabled]):hover{background:var(--gold-l)}
+  .btn-linea:not([disabled]):hover,.giros button:hover{border-color:var(--gold);color:var(--txt)}
+  .btn-texto:hover,.vistas button:hover{color:var(--txt)}
+}
+@media (max-width:820px){
+  .wrap{padding:80px 24px 128px}
+  .pedido{grid-template-columns:1fr}
+  .sector{grid-template-columns:1fr;gap:24px}
+  .radar{position:static;order:-1;max-width:300px;margin:0 auto}
+  .pie .btn{flex:1 1 auto}
+}
+@media (prefers-reduced-motion:reduce){.btn:active{transform:none}}
+</style>
+<link rel="stylesheet" href="lomaz-panel.css"/>
+<link rel="stylesheet" href="lomaz-mobile.css"/>
+</head>
+<body>
+<div class="topbar"><a href="index.html" class="brand"><svg class="brand-svg" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" fill="none"><path d="M30 55 L30 85 L70 85 L70 55" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/><path d="M22 58 L50 30 L78 58" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M45 35 L45 22" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/><path d="M44 85 L44 70 L52 70 L52 85" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/><path d="M82 55 Q83 65 84 75 Q85 82 86 88" stroke="#c9a96e" stroke-width="1.2" stroke-linecap="round"/><path d="M84 60 L80 62 M84 65 L88 67 M85 70 L81 72 M85 75 L89 77 M86 80 L82 82" stroke="#c9a96e" stroke-width="1" stroke-linecap="round"/></svg><div class="brand-text"><span class="lo">LoMaz</span><span class="ho">Home</span></div></a><div class="user-info"><a href="dashboard.html" class="btn-back">← Dashboard</a><div style="position:relative"><div class="user-avatar" id="topAvatar" title="Perfil" style="cursor:pointer">?</div><div id="topAvatarMenu" style="display:none;position:absolute;right:0;top:48px;background:#122036;border:1px solid rgba(201,169,110,.25);border-radius:12px;min-width:210px;box-shadow:0 8px 30px rgba(0,0,0,.45);overflow:hidden;z-index:9999"><div style="padding:.9rem 1.1rem;border-bottom:1px solid rgba(201,169,110,.25)"><div id="topEmail" style="font-size:.9rem;color:#f5f1ea;font-weight:600;white-space:nowrap">&nbsp;</div><div id="topRole" style="font-size:.8125rem;color:#c9a96e;letter-spacing:0;margin-top:2px">&nbsp;</div></div><a href="perfil-asesor.html" style="display:block;padding:.75rem 1.1rem;color:#e8e8ea;text-decoration:none;font-size:.88rem">Mi Perfil</a><a href="mis-propiedades.html" style="display:block;padding:.75rem 1.1rem;color:#e8e8ea;text-decoration:none;font-size:.88rem;border-top:1px solid rgba(255,255,255,.06)">Mis Propiedades</a><a href="clientes.html" style="display:block;padding:.75rem 1.1rem;color:#e8e8ea;text-decoration:none;font-size:.88rem;border-top:1px solid rgba(255,255,255,.06)">Clientes</a><a href="#" id="topLogoutBtn" style="display:block;padding:.75rem 1.1rem;color:#e57373;text-decoration:none;font-size:.88rem;border-top:1px solid rgba(255,255,255,.06)">Cerrar Sesión</a></div></div><script>(function(){function fmtRol(r){if(!r)return"Usuario";var map={admin:"Administrador",administrador:"Administrador",coordinador:"Coordinador",asesor:"Asesor Inmobiliario",asesor_inmobiliario:"Asesor Inmobiliario",externo:"Externo"};var k=String(r).toLowerCase();return map[k]||(r.charAt(0).toUpperCase()+r.slice(1));}async function fillTop(){try{var s=(await sb.auth.getSession()).data.session;if(!s)return;var email=s.user.email||"";var av=document.getElementById("topAvatar");if(av&&email)av.textContent=email.charAt(0).toUpperCase();var r=await sb.from("perfiles_usuarios").select("nombre_completo,rol_id,roles(nombre)").eq("id",s.user.id).single();var p=r.data;if(p){var nombre=(p.nombre_completo||"").trim();if(nombre){document.getElementById("topEmail").textContent=nombre;if(av)av.textContent=nombre.charAt(0).toUpperCase();}var rn=p.roles&&p.roles.nombre?p.roles.nombre:null;document.getElementById("topRole").textContent=fmtRol(rn);}}catch(e){}}(function w(){if(typeof sb!=='undefined'&&sb&&sb.from){fillTop();}else{setTimeout(w,150);}})();var av=document.getElementById("topAvatar"),mn=document.getElementById("topAvatarMenu");if(av){av.addEventListener("click",function(e){e.stopPropagation();mn.style.display=(mn.style.display==="none")?"block":"none";});document.addEventListener("click",function(){mn.style.display="none";});}var lo=document.getElementById("topLogoutBtn");if(lo){lo.addEventListener("click",function(e){e.preventDefault();try{Object.keys(localStorage).filter(function(x){return /sb-.*-auth-token/.test(x)}).forEach(function(x){localStorage.removeItem(x);});}catch(_){}window.location.href="login.html";});}})();</script></div></div>
+<main class="wrap">
+  <h1>Buscador de empresas</h1>
+  <p class="sub">Encuentra negocios de Bogotá que podrían usar tus bodegas, lotes y locales.</p>
+  <div class="vistas" role="tablist">
+    <button role="tab" id="tBuscar" aria-selected="true" aria-controls="vBuscar">Buscar</button>
+    <button role="tab" id="tGuardadas" aria-selected="false" aria-controls="vGuardadas">Guardadas</button>
+  </div>
+
+  <section id="vBuscar" role="tabpanel" aria-labelledby="tBuscar">
+    <form class="pedido" id="pedido">
+      <label class="campo">Inmueble<select id="inmueble"></select></label>
+      <label class="campo">¿A quién se lo quieres ofrecer?<input type="search" id="texto" placeholder="gimnasios, ferreterías, mayoristas" autocomplete="off" maxlength="120"/></label>
+      <button class="btn btn-oro" type="submit" id="bBuscar">Buscar empresas</button>
+    </form>
+    <div class="giros" id="giros" role="group" aria-label="Tipos de negocio"></div>
+    <p class="ayuda" id="ayuda"></p>
+    <div class="filtros">
+      <label>Hasta <select id="km" aria-label="Distancia"><option value="2">2 km</option><option value="4">4 km</option><option value="6" selected>6 km</option><option value="10">10 km</option><option value="30">toda Bogotá</option></select></label>
+      <label><input type="checkbox" id="fTel"/>Con teléfono</label>
+      <label><input type="checkbox" id="fWeb"/>Con página web</label>
+      <label><input type="checkbox" id="fSedes"/>Con varias sedes</label>
+    </div>
+    <div class="sector">
+      <div>
+        <div class="cuantas"><span id="cuantas" role="status"></span><button class="btn btn-texto" id="bajar" type="button" hidden>Descargar para Excel</button></div>
+        <ul class="lista" id="lista"></ul>
+        <button class="btn btn-linea" id="mas" type="button" hidden style="margin-top:24px">Mostrar 30 más</button>
+      </div>
+      <div class="radar" id="radar"></div>
+    </div>
+  </section>
+
+  <section id="vGuardadas" role="tabpanel" aria-labelledby="tGuardadas" hidden>
+    <div class="filtros" style="border:0;margin-top:16px">
+      <label>Inmueble <select id="gInmueble" aria-label="Inmueble"></select></label>
+      <label>En qué va <select id="gEstado" aria-label="En qué va"></select></label>
+    </div>
+    <p class="ayuda" id="hoy"></p>
+    <ul class="lista" id="guardadas"></ul>
+  </section>
+
+  <div class="pie-pag">
+    <p id="version"></p>
+    <p>El orden dice cuánto se parece cada negocio a quien suele usar ese inmueble. No dice que esté buscando. Confirma el teléfono y la dirección antes de escribir: algunos datos del mapa están viejos.</p>
+    <p>Esta pantalla no envía mensajes. Tú los copias y los mandas. La ley deja escribir de lunes a viernes de 7:00 a. m. a 7:00 p. m. y los sábados de 8:00 a. m. a 3:00 p. m., nunca domingos ni festivos, y siempre dejando decir que no.</p>
+  </div>
+</main>
+<dialog id="dlg" aria-labelledby="dTitulo"><form method="dialog" class="dlg" id="dForm">
+  <h2 id="dTitulo"></h2><p class="que" id="dQue"></p>
+  <label class="campo" style="margin-top:16px">Mensaje<textarea id="dTexto" maxlength="1200"></textarea></label>
+  <ul class="faltan" id="dFaltan" hidden></ul><p class="estado" id="dEstado" role="status"></p>
+  <div class="pie"><button class="btn btn-texto" type="button" data-dlg="cerrar">Cerrar</button><button class="btn btn-linea" type="button" data-dlg="redactar">Escribir con Claude</button><button class="btn btn-linea" type="button" data-dlg="guardar">Guardar sin aprobar</button><button class="btn btn-oro" type="button" data-dlg="aprobar">Aprobar mensaje</button></div>
+</form></dialog>
+<div id="aviso" role="status" hidden></div>
+<script>
+const sb=supabase.createClient(window.SUPABASE_URL,window.SUPABASE_ANON_KEY),L=window.LomazEmpresas,$=id=>document.getElementById(id);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const enlace=u=>/^https?:\/\//i.test(u||"")?esc(u):"";
+const fechaC=f=>f?new Date(f+"T12:00:00Z").toLocaleDateString("es-CO",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"}):"";
+const tel=t=>{t=String(t||"");return /^3/.test(t)?t.replace(/(\d{3})(\d{3})(\d{4})/,"$1 $2 $3"):t.replace(/(\d{3})(\d{3})(\d{4})/,"($1) $2 $3")};
+let sesion=null,yo={},INM=[],GIROS=new Set(),RES=[],VER=30,GUARD=[],abierto=null,pedidoN=0;
+
+let relojAviso;function avisar(t){const a=$("aviso");a.textContent=t;a.hidden=false;clearTimeout(relojAviso);relojAviso=setTimeout(()=>a.hidden=true,5000);}
+async function servidor(cuerpo){
+  const s=(await sb.auth.getSession()).data.session;if(!s){location.href="login.html";throw new Error("Tu sesión venció.");}
+  const r=await fetch("/api/empresas",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+s.access_token},body:JSON.stringify(cuerpo)});
+  const j=await r.json().catch(()=>({}));if(!j.ok)throw new Error(j.mensaje||"No se pudo. Vuelve a intentarlo.");return j;
+}
+const inm=()=>INM.find(p=>String(p.id)===$("inmueble").value);
+
+async function arrancar(){
+  sesion=(await sb.auth.getSession()).data.session;if(!sesion){location.href="login.html";return;}
+  const [p,u]=await Promise.all([sb.from("propiedades").select("id,titulo,descripcion,tipo_operacion,tipo_propiedad,barrio,precio,m2_construccion,area_construida,m2_terreno,area_total,latitud,longitud").eq("estado","activa").order("id",{ascending:false}),
+    sb.from("perfiles_usuarios").select("nombre_completo,rol_id").eq("id",sesion.user.id).single()]);
+  yo=u.data||{};
+  if(![1,4,6].includes(yo.rol_id)){$("vBuscar").innerHTML='<p class="vacio">Esta pantalla es para la administración de LoMaz Home. Pídele acceso a Salomón.</p>';$("tGuardadas").hidden=true;return;}
+  // Solo inmuebles de Bogotá con ubicación; primero los que sí suelen interesarle a una empresa.
+  INM=(p.data||[]).filter(x=>x.latitud>4.4&&x.latitud<4.9&&x.longitud>-74.3&&x.longitud<-73.9).sort((a,b)=>Number(!!L.perfilDe(b.tipo_propiedad).length)-Number(!!L.perfilDe(a.tipo_propiedad).length));
+  const op=l=>l.map(x=>'<option value="'+x.id+'">'+esc(x.titulo)+'</option>').join(""),si=INM.filter(x=>L.perfilDe(x.tipo_propiedad).length),no=INM.filter(x=>!L.perfilDe(x.tipo_propiedad).length);
+  $("inmueble").innerHTML=(si.length?'<optgroup label="Para empresas">'+op(si)+'</optgroup>':"")+(no.length?'<optgroup label="Vivienda">'+op(no)+'</optgroup>':"");
+  const q=new URLSearchParams(location.search).get("inmueble");if(q&&INM.some(x=>String(x.id)===q))$("inmueble").value=q;
+  $("gInmueble").innerHTML='<option value="">Todos</option>'+op(INM);
+  $("gEstado").innerHTML='<option value="">Todas</option>'+L.ESTADOS.map(e=>'<option value="'+e.k+'">'+e.n+'</option>').join("");
+  await cargarGuardadas();alInmueble();
+}
+function alInmueble(){
+  const p=inm();if(!p){$("ayuda").textContent="No hay inmuebles activos con ubicación en Bogotá.";return;}
+  const perfil=L.perfilDe(p.tipo_propiedad);GIROS=new Set($("texto").value.trim()?[]:perfil.slice(0,4));pintarGiros(perfil);
+  $("ayuda").textContent=perfil.length?"":"Este inmueble es de vivienda y aquí se buscan empresas. Escribe un tipo de negocio si crees que alguno lo usaría.";
+  if(perfil.length)buscar();else{RES=[];pintar();}
+}
+function pintarGiros(perfil){const l=[...new Set([...GIROS,...perfil])];$("giros").innerHTML=l.map(g=>'<button type="button" data-giro="'+g+'" aria-pressed="'+GIROS.has(g)+'">'+esc(L.GIROS[g].n)+'</button>').join("");}
+
+async function buscar(){
+  const p=inm();if(!p)return;const n=++pedidoN,t=$("texto").value,e=L.entender(t);let nombre="";
+  if(t.trim()){if(e.giros.length){GIROS=new Set(e.giros);pintarGiros(L.perfilDe(p.tipo_propiedad));}else{nombre=e.nombre;if(nombre){GIROS=new Set();pintarGiros(L.perfilDe(p.tipo_propiedad));}}}
+  if(!GIROS.size&&!nombre){RES=[];pintar("Escoge un tipo de negocio o escribe el nombre de una empresa.");return;}
+  $("cuantas").textContent="Buscando…";$("bBuscar").disabled=true;
+  const r=await sb.rpc("buscar_empresas",{p_giros:[...GIROS],p_nombre:nombre,p_lat:p.latitud,p_lon:p.longitud,p_km:Number($("km").value),p_limite:1000});
+  $("bBuscar").disabled=false;if(n!==pedidoN)return;
+  if(r.error){RES=[];pintar("No se pudo buscar. Vuelve a intentarlo.");return;}
+  const perfil=L.perfilDe(p.tipo_propiedad);
+  RES=(r.data||[]).map(x=>Object.assign(x,L.encaje(x,perfil.length?perfil:[...GIROS]))).sort((a,b)=>b.puntaje-a.puntaje||a.distancia_km-b.distancia_km);VER=30;
+  pintar(nombre&&!RES.length?"No hay ninguna empresa con ese nombre a esa distancia. Prueba con «toda Bogotá» o con el tipo de negocio.":"");
+}
+const filtradas=()=>RES.filter(x=>(!$("fTel").checked||x.telefono)&&(!$("fWeb").checked||x.web)&&(!$("fSedes").checked||x.sedes>1));
+const guardada=id=>GUARD.find(g=>g.empresa_id===id&&String(g.propiedad_id)===$("inmueble").value);
+function datos(x){
+  const c=[x.telefono?tel(x.telefono)+(/^3/.test(x.telefono)?" (celular)":""):"",x.correo||""].filter(Boolean).map(esc).join(" · "),mapa="https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(x.nombre+" "+(x.direccion||"")+" Bogotá");
+  return '<p class="meta">'+esc([(L.GIROS[x.giro]||{}).n,x.direccion,x.distancia_km!=null?"a "+String(x.distancia_km).replace(".",",")+" km":""].filter(Boolean).join(" · "))+'</p>'+
+    '<p class="contacto">'+(c||"Sin teléfono ni correo en el mapa")+'</p>'+
+    '<p class="meta">'+(enlace(x.web)?'<a href="'+enlace(x.web)+'" target="_blank" rel="noopener noreferrer">Abrir su página</a> · ':"")+'<a href="'+esc(mapa)+'" target="_blank" rel="noopener noreferrer">Ver reseñas en Google Maps</a></p>';
+}
+function pintar(nota){
+  const f=filtradas(),bien=f.filter(x=>x.puntaje>=75).length;
+  $("cuantas").innerHTML=nota?esc(nota):f.length?"<b>"+f.length.toLocaleString("es-CO")+(RES.length>=1000?" o más":"")+"</b> "+(f.length===1?"empresa":"empresas")+(bien?", "+bien+(bien===1?" encaja":" encajan")+" muy bien":""):"Ninguna empresa cumple con eso. Quita un filtro o aumenta la distancia.";
+  $("bajar").hidden=!f.length;$("mas").hidden=f.length<=VER;
+  $("lista").innerHTML=f.slice(0,VER).map(x=>{const g=guardada(x.id);return '<li class="emp" id="e-'+esc(x.id)+'"><div class="cab"><h3>'+esc(x.nombre)+'</h3><span class="nivel'+(x.puntaje>=75?" bien":"")+'">'+x.nivel+", "+x.puntaje+'</span></div>'+datos(x)+
+    (x.razones.length?'<p class="por">Por qué: '+esc(x.razones.join("; "))+'.</p>':"")+'<p class="fuente">Dato de '+esc(x.fuentes)+(x.dato_del?", "+fechaC(x.dato_del):"")+'</p>'+
+    '<div class="acc">'+(g?'<button class="btn btn-linea" type="button" data-hacer="ver" data-id="'+esc(g.id)+'">Guardada: abrir</button>':'<button class="btn btn-linea" type="button" data-hacer="guardar" data-id="'+esc(x.id)+'">Guardar empresa</button>')+'</div></li>';}).join("");
+  radar(f);const v=RES[0]&&RES[0].version;if(v)$("version").textContent="Datos del mapa abierto Overture Maps, versión del "+fechaC(v.slice(0,10))+" (overturemaps.org; incluye Foursquare © Foursquare Labs, Inc.). El registro mercantil viene de datos.gov.co.";
+}
+// El sector: el inmueble en el centro y cada negocio en su sitio, sin pedirle nada a un mapa de pago.
+function radar(f){
+  const p=inm();if(!p||!f.length){$("radar").innerHTML="";return;}
+  const max=Math.max(1,Number($("km").value)>10?Math.ceil(Math.max(...f.map(x=>x.distancia_km))):Number($("km").value)),R=135,k=R/max,an=[1/3,2/3,1].map(q=>q*max);
+  $("radar").innerHTML='<svg viewBox="0 0 300 300" role="img" aria-label="Dónde quedan las empresas alrededor del inmueble">'+an.map(a=>'<circle class="anillo" cx="150" cy="150" r="'+(a*k).toFixed(1)+'"/>').join("")+
+    f.slice(0,300).reverse().map(x=>{const cx=150+(x.lon-p.longitud)*110.6*k,cy=150-(x.lat-p.latitud)*110.6*k;return '<circle class="p'+(x.puntaje>=75?" bien":"")+'" data-ir="'+esc(x.id)+'" cx="'+cx.toFixed(1)+'" cy="'+cy.toFixed(1)+'" r="'+(x.puntaje>=75?4:2.5)+'"><title>'+esc(x.nombre)+'</title></circle>';}).join("")+
+    '<path d="M150 140l9 8v10h-18v-10z" fill="var(--txt)"/>'+an.map(a=>'<text x="'+(150+a*k*.71+4).toFixed(0)+'" y="'+(150+a*k*.71+12).toFixed(0)+'">'+String(Math.round(a*10)/10).replace(".",",")+' km</text>').join("")+'</svg><p>Tu inmueble está en el centro y el norte arriba. En dorado, las que encajan muy bien.</p>';
+}
+
+async function cargarGuardadas(){
+  const r=await sb.from("empresas_prospectos").select("*").order("puntaje",{ascending:false}).limit(1000);
+  if(r.error){$("guardadas").innerHTML='<li class="vacio mal">No se pudieron leer las guardadas. Recarga la página.</li>';return;}
+  GUARD=r.data||[];pintarGuardadas();
+}
+const nEstado=k=>(L.ESTADOS.find(e=>e.k===k)||{}).n||k;
+function pintarGuardadas(){
+  $("tGuardadas").textContent="Guardadas"+(GUARD.length?" ("+GUARD.length+")":"");
+  const f=GUARD.filter(g=>(!$("gInmueble").value||String(g.propiedad_id)===$("gInmueble").value)&&(!$("gEstado").value||g.estado===$("gEstado").value));
+  const dia=d=>new Date(new Date(d).getTime()-5*3600000).toISOString().slice(0,10),hoy=GUARD.filter(g=>g.escrito_en&&dia(g.escrito_en)===dia(new Date())).length,ley=L.puedeEscribir(new Date());
+  $("hoy").textContent="Hoy van "+hoy+" de "+L.TOPE_DIARIO+" empresas nuevas."+(ley.si?"":" "+ley.por);
+  $("guardadas").innerHTML=f.map(g=>{const p=INM.find(x=>x.id===g.propiedad_id)||{},r=g.registro;
+    return '<li class="emp" id="g-'+g.id+'"><div class="cab"><h3>'+esc(g.nombre)+'</h3><span class="nivel'+(["respondio","interesado","reunion"].includes(g.estado)?" bien":"")+'">'+nEstado(g.estado)+'</span></div>'+datos(g)+
+    '<p class="meta">Para: '+esc(p.titulo||"inmueble "+g.propiedad_id)+'</p>'+(r?'<p class="meta">Registro: '+esc(r.razon_social)+", NIT "+esc(r.nit)+(r.activa&&!r.en_liquidacion?", activa"+(r.renovo?", renovó en "+esc(r.renovo):""):r.en_liquidacion?", en liquidación":", no figura activa")+(r.grande?". Está entre las 10.000 más grandes: "+L.pesos(r.grande.ingresos_millones)+" millones de ingresos en "+esc(r.grande.ano):"")+'.</p>':"")+
+    '<div class="acc" data-id="'+g.id+'"><button class="btn '+(g.estado==="por_revisar"?"btn-oro":"btn-linea")+'" type="button" data-hacer="mensaje">'+(g.mensaje?"Ver mensaje":"Escribir mensaje")+'</button>'+
+      (g.estado!=="por_revisar"&&g.mensaje?'<button class="btn '+(g.estado==="aprobado"?"btn-oro":"btn-linea")+'" type="button" data-hacer="copiar">Copiar mensaje</button>':"")+
+      '<button class="btn btn-linea" type="button" data-hacer="registro">Ver en el registro</button>'+
+      (g.contacto_id?'<a class="btn btn-texto" href="contactos.html">Ya está en Contactos</a>':'<button class="btn btn-linea" type="button" data-hacer="contacto">Pasar a Contactos</button>')+
+      '<select aria-label="En qué va '+esc(g.nombre)+'" data-hacer="estado">'+L.ESTADOS.map(e=>'<option value="'+e.k+'"'+(e.k===g.estado?" selected":"")+(e.k==="aprobado"&&g.estado!=="aprobado"?" disabled":"")+'>'+e.n+'</option>').join("")+'</select>'+
+      '<button class="btn btn-texto" type="button" data-hacer="no">No contactar</button></div><div class="reg" hidden></div></li>';}).join("")||'<li class="vacio">'+(GUARD.length?"Ninguna guardada cumple con eso.":"Aún no hay empresas guardadas. Búscalas y guarda las que te interesen.")+'</li>';
+}
+async function cambiar(id,c){const r=await sb.from("empresas_prospectos").update(c).eq("id",id).select().single();if(r.error)throw new Error(/^[A-ZÁÉÍÓÚÑ¿Y]/.test(r.error.message)&&!/violates|JSON|column/.test(r.error.message)?r.error.message:"No se pudo guardar el cambio.");GUARD=GUARD.map(g=>g.id===id?r.data:g);pintarGuardadas();return r.data;}
+function ver(v){for(const k of["Buscar","Guardadas"]){$("v"+k).hidden=k!==v;$("t"+k).setAttribute("aria-selected",k===v);}if(v==="Buscar")pintar();}
+
+async function guardar(id){
+  const x=RES.find(r=>r.id===id),p=inm();if(!x)return;
+  const r=await sb.from("empresas_prospectos").insert([{empresa_id:x.id,propiedad_id:p.id,nombre:x.nombre,giro:x.giro,direccion:x.direccion,telefono:x.telefono,web:x.web,dominio:x.dominio,correo:x.correo,distancia_km:x.distancia_km,puntaje:x.puntaje,razones:x.razones,fuente:"Overture Maps ("+x.fuentes+")",dato_del:x.dato_del,mensaje:L.mensajeBase(x,p,firma(),new Date())}]).select().single();
+  if(r.error){avisar(/23505|duplicate/.test(r.error.code+r.error.message)?"Ya estaba guardada para este inmueble.":"No se pudo guardar. Vuelve a intentarlo.");return;}
+  GUARD.unshift(r.data);pintarGuardadas();const b=document.querySelector('[data-hacer=guardar][data-id="'+CSS.escape(id)+'"]');if(b){b.textContent="Guardada: abrir";b.dataset.hacer="ver";b.dataset.id=r.data.id;}
+}
+const firma=()=>String(yo.nombre_completo||"").trim().split(/\s+/).slice(0,2).join(" ")||"Salomón Mazabell";
+function revisar(){const p=INM.find(x=>x.id===abierto.propiedad_id),f=L.revisarMensaje($("dTexto").value,p,abierto.nombre);$("dFaltan").innerHTML=f.map(t=>"<li>"+esc(t)+"</li>").join("");$("dFaltan").hidden=!f.length;document.querySelector("[data-dlg=aprobar]").disabled=!!f.length;return f;}
+function abrirMensaje(g){abierto=g;$("dTitulo").textContent=g.nombre;const ya=g.escrito_en;$("dQue").textContent=ya?"Este fue el mensaje que quedó aprobado.":"Léelo y cámbialo como quieras. Aprobarlo no lo envía: después lo copias y lo mandas tú.";
+  $("dTexto").value=g.mensaje||"";$("dTexto").readOnly=!!ya;["redactar","guardar","aprobar"].forEach(k=>document.querySelector("[data-dlg="+k+"]").hidden=!!ya);$("dEstado").textContent="";revisar();if(ya)$("dFaltan").hidden=true;$("dlg").showModal();}
+
+document.addEventListener("click",async ev=>{
+  const punto=ev.target.closest("[data-ir]");if(punto){const i=filtradas().findIndex(x=>x.id===punto.dataset.ir);if(i>=VER){VER=i+1;pintar();}const li=$("e-"+punto.dataset.ir);if(li)li.scrollIntoView({block:"start"});return;}
+  const gi=ev.target.closest("[data-giro]");if(gi){const g=gi.dataset.giro;GIROS.has(g)?GIROS.delete(g):GIROS.add(g);$("texto").value="";gi.setAttribute("aria-pressed",GIROS.has(g));buscar();return;}
+  const d=ev.target.closest("[data-dlg]");
+  if(d){const k=d.dataset.dlg,b=[...document.querySelectorAll("[data-dlg]")];if(k==="cerrar"){$("dlg").close();return;}
+    if(k==="aprobar"&&revisar().length)return;b.forEach(x=>x.disabled=true);
+    try{if(k==="redactar"){$("dEstado").textContent="Escribiendo…";const r=await servidor({accion:"redactar",nombre:abierto.nombre,giro:abierto.giro,inmueble:abierto.propiedad_id});$("dTexto").value=r.mensaje;$("dEstado").textContent=r.de==="claude"?"Listo. Léelo antes de aprobar.":"Claude no pudo esta vez. Te dejé el mensaje de base.";}
+      else{let g=abierto;if($("dTexto").value!==(g.mensaje||""))g=await cambiar(g.id,{mensaje:$("dTexto").value});if(k==="aprobar"&&g.estado!=="aprobado")g=await cambiar(g.id,{estado:"aprobado"});abierto=g;$("dlg").close();avisar(k==="aprobar"?"Mensaje aprobado. Ahora puedes copiarlo.":"Guardado.");}}
+    catch(e){$("dEstado").textContent=e.message;}finally{b.forEach(x=>x.disabled=false);revisar();}return;}
+  const h=ev.target.closest("button[data-hacer]");if(!h)return;const id=h.dataset.id||(h.closest("[data-id]")||{dataset:{}}).dataset.id,que=h.dataset.hacer;h.disabled=true;
+  try{
+    if(que==="guardar")await guardar(id);
+    else if(que==="ver"){$("gInmueble").value="";$("gEstado").value="";pintarGuardadas();ver("Guardadas");const li=$("g-"+id);if(li)li.scrollIntoView({block:"center"});}
+    else{const g=GUARD.find(x=>x.id===id);if(!g)return;
+      if(que==="mensaje")abrirMensaje(g);
+      else if(que==="copiar"){await navigator.clipboard.writeText(g.mensaje);const l=L.puedeEscribir(new Date());avisar("Mensaje copiado."+(l.si?" Cuando lo mandes, cambia «En qué va» a «Le escribimos».":" "+l.por));}
+      else if(que==="contacto"){const r=await sb.rpc("prospecto_a_contacto",{p_id:id});if(r.error)throw new Error("No se pudo pasar a Contactos.");await cargarGuardadas();avisar(r.data.nuevo?"Quedó en Contactos. No se le envió nada.":"Ya existía en Contactos: quedó enlazada.");}
+      else if(que==="no"){if(!h.dataset.seguro){h.dataset.seguro=1;h.textContent="¿Seguro? No vuelve a salir";return;}
+        const r=await sb.from("empresas_no_contactar").insert([{nombre:g.nombre,empresa_id:g.empresa_id,telefono:g.telefono,dominio:g.dominio,correo:g.correo,motivo:"Marcada en el buscador"}]);if(r.error)throw new Error("No se pudo guardar.");await cambiar(id,{estado:"descartado"});RES=RES.filter(x=>x.id!==g.empresa_id);avisar("Listo. No vuelve a salir en las búsquedas.");}
+      else if(que==="registro"){const c=h.closest(".emp").querySelector(".reg");c.hidden=false;c.textContent="Consultando el registro…";const r=await servidor({accion:"registro",nombre:g.nombre,dominio:g.dominio});g._reg=r.resultados;
+        c.innerHTML=r.resultados.length?"Toca la que sea esta empresa. El registro no trae dirección, así que confirma que sí es la misma."+r.resultados.map((x,i)=>'<button type="button" data-hacer="es" data-i="'+i+'" data-id="'+g.id+'">'+esc(x.razon_social)+'<br><small>NIT '+esc(x.nit)+" · "+(x.en_liquidacion?"en liquidación":x.activa?"activa":"no figura activa")+(x.renovo?" · renovó en "+x.renovo:"")+(x.camara?" · "+esc(x.camara):"")+'</small></button>').join(""):"No apareció con ese nombre. Puede estar registrada con otro, o a nombre de una persona.";}
+      else if(que==="es"){await cambiar(id,{registro:g._reg[Number(h.dataset.i)]});}
+    }
+  }catch(e){avisar(e.message);const c=h.closest(".emp");if(que==="registro"&&c)c.querySelector(".reg").hidden=true;}finally{h.disabled=false;}
+});
+document.addEventListener("change",async ev=>{
+  const t=ev.target;if(t.id==="inmueble")alInmueble();else if(t.id==="km")buscar();else if(["fTel","fWeb","fSedes"].includes(t.id)){VER=30;pintar();}
+  else if(t.id==="gInmueble"||t.id==="gEstado")pintarGuardadas();
+  else if(t.dataset.hacer==="estado"){try{await cambiar(t.closest("[data-id]").dataset.id,{estado:t.value});}catch(e){avisar(e.message);pintarGuardadas();}}
+});
+$("dTexto").addEventListener("input",revisar);
+$("pedido").addEventListener("submit",ev=>{ev.preventDefault();buscar();});
+$("tBuscar").onclick=()=>ver("Buscar");$("tGuardadas").onclick=()=>ver("Guardadas");
+$("mas").onclick=()=>{VER+=30;pintar();};
+$("bajar").onclick=()=>{
+  // Una celda que empieza por = + - @ se ejecutaría como fórmula en Excel: se le antepone un apóstrofo.
+  const c=v=>{v=String(v==null?"":v);if(/^[=+\-@\t]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"';};
+  const f=[["Empresa","Tipo de negocio","Dirección","Distancia (km)","Teléfono","Correo","Página","Sedes","Encaje","Por qué","Fuente","Dato del"]].concat(filtradas().map(x=>[x.nombre,(L.GIROS[x.giro]||{}).n,x.direccion,String(x.distancia_km).replace(".",","),x.telefono,x.correo,x.web,x.sedes,x.puntaje,x.razones.join("; "),"Overture Maps ("+x.fuentes+")",x.dato_del]));
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+f.map(l=>l.map(c).join(";")).join("\r\n")],{type:"text/csv;charset=utf-8"}));a.download="empresas-inmueble-"+$("inmueble").value+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+};
+arrancar();
+</script>
+<script src="lomaz-admin-nav.js" defer></script>
+</body>
+</html>

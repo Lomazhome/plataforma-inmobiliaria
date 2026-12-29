@@ -330,6 +330,8 @@ async function atender(req, res){
 }
 
 module.exports = async function handler(req, res){
+  // El buscador de empresas entra por aquí: el plan de Vercel admite 12 funciones y ya están todas (ver vercel.json).
+  if(/[?&]modulo=empresas(&|$)/.test(String(req.url || ""))) return require("./_lib/empresas/manejador.js")(req, res);
   try{ await atender(req, res); }
   catch(e){
     console.error("acm-comparables:", e && e.message);
