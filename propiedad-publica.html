@@ -121,6 +121,11 @@ nav.top .links{letter-spacing:0;font-size:.9375rem;font-weight:500}
 .facts .fact{flex:1 1 0;min-width:0}
 .price2{color:#0D1B2E}
 :focus-visible{outline:2px solid #a07840;outline-offset:3px}
+.tour3d{display:flex;align-items:center;gap:14px;background:#0D1B2E;color:#fff;border-radius:14px;padding:14px 18px;margin-bottom:14px;transition:background .2s}
+.tour3d:hover{background:#182c47}
+.tour3d svg{width:34px;height:34px;flex:none;color:#c9a96e}
+.tour3d b{display:block;font-size:1.0625rem;line-height:1.3}
+.tour3d small{display:block;font-size:.875rem;color:#dfe5ee}
 </style>
 <link rel="stylesheet" href="lomaz-mobile.css">
 </head>
@@ -196,9 +201,12 @@ nav.top .links{letter-spacing:0;font-size:.9375rem;font-weight:500}
     '<div class="miniref">REF: LH-'+esc(p.codigo_interno||p.id)+'</div></div><div id="lhInteres"></div></div>';
   var __facts=[['<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6M3 15h18M6 10V7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v3M3 18v2M21 18v2"/></svg>',p.habitaciones,'Habitaciones'],['<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16v2a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5v-2zM6 12V6a2 2 0 0 1 4 0M7 19l-1 2M17 19l1 2"/></svg>',p.banos,'Baños'],['<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 16h14M4 16v-3l2-5h12l2 5v3M4 16v2h3v-2M17 16v2h3v-2"/></svg>',(p.garajes||p.parqueaderos),'Garajes'],['<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4zM4 9h3M4 14h3M9 20v-3M14 20v-3"/></svg>',area,'m\u00b2 de área']].filter(function(f){return Number(f[1])>0;});
   var factsHtml=__facts.length?'<div class="facts">'+__facts.map(function(f){return '<div class="fact"><div class="ic">'+f[0]+'</div><div class="v">'+esc(f[1])+'</div><div class="l">'+f[2]+'</div></div>';}).join('')+'</div>':'';
+  // Recorrido 3D: solo sale si el inmueble tiene enlace en tour_virtual_url (dirección https completa: ese campo también viaja a Finca Raíz). Los nuestros viven en /recorridos/
+  var tour=String(p.tour_virtual_url||'').trim(), tourPropio=/^https:\/\/(www\.)?lomazhome\.com\/recorridos\/[\w\-\/.]+$/.test(tour);
+  var tourHtml=(/^https:\/\/[^\s"'<>]+$/.test(tour))?'<a class="tour3d" href="'+esc(tour)+'"'+(tourPropio?'':' target="_blank" rel="noopener"')+'><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg><span><b>Recórrelo en 3D</b><small>'+(tourPropio?'Recorrido ilustrativo, medidas aproximadas':'Recorrido virtual')+'</small></span></a>':'';
   app.innerHTML=
     '<div class="crumb"><a href="/">Inicio</a> \u203a <a href="/propiedades-publica.html">Inmuebles</a> \u203a <span>'+esc(p.titulo||'')+'</span></div>'+
-    '<div class="gallery">'+galInner+'</div>'+thumbs+
+    '<div class="gallery">'+galInner+'</div>'+tourHtml+thumbs+
     '<div class="layout"><div class="content">'+
       '<h1 class="title serif">'+esc(p.titulo||'')+'</h1>'+
       '<div class="loc">'+esc(locTxt)+'</div>'+

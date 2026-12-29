@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<base href="/recorridos/gratamira/">
+<title>Recorrido 3D del apartaestudio en Gratamira | LoMaz Home</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Recorre en 3D el apartaestudio en venta en Gratamira, con sus fotos reales. Recorrido ilustrativo, medidas aproximadas.">
+<meta property="og:title" content="Recorre en 3D este apartaestudio en Gratamira">
+<meta property="og:description" content="Camínalo desde tu celular, con sus fotos reales. Medidas aproximadas.">
+<meta property="og:image" content="https://www.lomazhome.com/recorridos/gratamira/fotos/10.jpg">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="recorrido.css">
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
+</head><body>
+<main id="vista">
+  <canvas id="lienzo" tabindex="0" aria-label="Recorrido en 3D. Arrastra para mirar, toca el piso para caminar."></canvas>
+  <img id="foto" alt="" draggable="false">
+  <header><a class="volver" href="/propiedad-publica.html?id=37" aria-label="Volver a la ficha"><img src="lib/logo-lomaz.png" alt="LoMaz Home" width="40" height="66"></a>
+    <div><b>Apartaestudio en Gratamira</b><span id="donde">Cargando</span></div>
+    <button id="b-info" class="chico" aria-label="Sobre este recorrido">Info</button></header>
+  <p id="sello">Recorrido ilustrativo, medidas aproximadas</p>
+  <p id="pista" role="status"></p>
+  <p id="sinver" hidden>Zona sin ver</p>
+  <div id="palanca" aria-hidden="true"><i></i></div>
+  <button id="mini" aria-label="Ver desde arriba"></button>
+  <footer>
+    <div class="acciones"><button id="b-foto" class="boton">Caminar desde aquí</button><button id="b-guia" class="boton claro">Recorrido guiado</button></div>
+    <nav id="paradas" aria-label="Paradas"></nav>
+  </footer>
+  <section id="entrada"><div>
+    <h1>Entra y recórrelo</h1>
+    <p>Un solo ambiente con cocina, clóset y baño, armado en 3D a partir de sus fotos reales.</p>
+    <button id="e-guia" class="boton" disabled>Preparando</button>
+    <button id="e-caminar" class="boton claro" disabled>Caminar por mi cuenta</button>
+    <p class="fino">Recorrido ilustrativo, medidas aproximadas.</p>
+    <a class="enlace" href="/propiedad-publica.html?id=37">Volver a la ficha</a></div></section>
+  <section id="info" hidden role="dialog" aria-modal="true" aria-labelledby="t-info"><div class="hoja">
+    <button id="x-info" class="chico" aria-label="Cerrar">Cerrar</button>
+    <h2 id="t-info">Qué es real y qué es aproximado</h2>
+    <p>Las ocho paradas son imágenes reales, sin cambios: cinco fotos de la ficha y tres cuadros del video. El 3D se armó pegando esas imágenes sobre una forma calculada a partir de ellas.</p>
+    <div id="plano"></div>
+    <p class="fino">Plano aproximado. No sirve para comprar muebles ni para una promesa de compraventa.</p>
+    <h3>Aproximado</h3>
+    <p>Largo cerca de 6,6 m, ancho cerca de 3,4 m y altura cerca de 2,3 m, con un margen de unos 30 cm. Se calculó suponiendo que el mesón está a 90 cm del piso. El tamaño del baño es lo menos seguro.</p>
+    <h3>No se ve en las fotos ni en el video</h3>
+    <p>La zona rayada entre el clóset y el baño. En el 3D, el sanitario, el lavamanos y los vidrios de la ducha son dibujos sencillos. Donde ninguna imagen alcanza, el piso se repite y el muro va liso.</p>
+    <a class="boton ir" href="/propiedad-publica.html?id=37">Volver a la ficha</a>
+  </div></section>
+  <section id="error" hidden><p>Este celular no pudo abrir el 3D. Las fotos se ven con los botones de abajo.</p></section>
+</main>
+<script type="module" src="recorrido.js"></script>
+</body></html>
