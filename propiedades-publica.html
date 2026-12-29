@@ -196,6 +196,8 @@ body.nav-show #lm-nav{transform:translateY(0)!important;}
 .prop-card:hover .prop-card-img img{transform:scale(1.025)}
 .prop-sinfoto{width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:#57534e;font-size:.9375rem}
 .prop-badge{font-size:.75rem;letter-spacing:0;text-transform:none;font-weight:600;padding:.35rem .7rem}
+.prop-badge.tour{left:auto;right:.8rem;display:flex;align-items:center;gap:.35rem}
+.prop-badge.tour svg{width:15px;height:15px;color:var(--gold)}
 .prop-card-title{font-size:1.3rem;text-wrap:balance}
 .prop-card-loc{font-size:.875rem}
 .prop-price{color:var(--navy);font-size:1.5rem;font-variant-numeric:tabular-nums}
@@ -581,6 +583,7 @@ function renderProps(props){
       <div class="prop-card-img">
         ${img?`<img src="${img}" alt="${title} en ${loc}" loading="lazy"/>`:`<div class="prop-sinfoto">Sin fotos todavía</div>`}
         <span class="prop-badge ${badge}">${badgeTxt}</span>
+        ${/^https:\/\/[^\s"'<>]+$/.test(String(p.tour_virtual_url||"").trim())?`<span class="prop-badge tour"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg>Recorrido 3D</span>`:""}
       </div>
       <div class="prop-card-body">
         <h3 class="prop-card-title">${title}</h3>
@@ -612,7 +615,7 @@ function renderProps(props){
 }
 async function loadProps(){
   try{
-    const{data,error}=await sb.from("propiedades").select("id,titulo,tipo_operacion,tipo_propiedad,precio,barrio,ciudad,habitaciones,banos,m2_construccion,foto_principal,fotos,estado,created_at").eq("estado","activa").order("created_at",{ascending:false}).limit(100);
+    const{data,error}=await sb.from("propiedades").select("id,titulo,tipo_operacion,tipo_propiedad,precio,barrio,ciudad,habitaciones,banos,m2_construccion,foto_principal,fotos,estado,created_at,tour_virtual_url").eq("estado","activa").order("created_at",{ascending:false}).limit(100);
     if(error)throw error;
     allProps=data||[];
     iniciarFiltros();
