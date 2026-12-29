@@ -24,6 +24,7 @@ Disallow: /perfil-asesor.html
 Disallow: /pipeline.html
 Disallow: /portales.html
 Disallow: /propiedad.html
+Disallow: /publicador.html
 Disallow: /schema-fix.sql
 Disallow: /vista-previa-articulo.html
 
