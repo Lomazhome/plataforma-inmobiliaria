@@ -1,5 +1,6 @@
 // Recorrido de Gratamira. Ejes de los datos: x desde la puerta hacia la ventana, y desde el muro largo hacia la cocina, z hacia arriba.
 import * as T from "three";
+import { hacerCasa } from "./casa.js";
 const $ = i => document.getElementById(i), vista = $("vista"), lienzo = $("lienzo"), foto = $("foto");
 const OJO = 1.5, quieto = matchMedia("(prefers-reduced-motion:reduce)").matches;
 const PARADAS = [ // id de la cámara, archivo real y dónde se empieza a caminar
@@ -19,39 +20,17 @@ const tecla = {}, palo = { x: 0, y: 0 }, vel = { ad: 0, la: 0, gi: 0 };
 const PASO = .55, ANDA = .9; let pasos = null; // cada toque avanza un paso corto (m) a paso tranquilo (m/s)
 
 // --- forma ---
-function malla(s) {
-  const pos = [], uv = [], idx = [];
-  for (const q of s) {
-    const [a, b, c, d] = q.p, i = pos.length / 3, [u0, v0, u1, v1] = q.uv;
-    for (const p of [a, b, c, d]) pos.push(p[1], p[2], -p[0]);
-    uv.push(u0, 1 - v0, u1, 1 - v0, u1, 1 - v1, u0, 1 - v1);
-    const A = new T.Vector3(b[1] - a[1], b[2] - a[2], a[0] - b[0]), B = new T.Vector3(d[1] - a[1], d[2] - a[2], a[0] - d[0]);
-    const n = new T.Vector3(q.k[1], q.k[2], -q.k[0]);
-    A.cross(B).dot(n) > 0 ? idx.push(i, i + 1, i + 2, i, i + 2, i + 3) : idx.push(i, i + 2, i + 1, i, i + 3, i + 2);
-  }
-  const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
-  g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
-}
 const P3 = (x, y, z) => new T.Vector3(y, z, -x);
-function pieza(geo, color, x, y, z, extra = {}) { const m = new T.Mesh(geo, new T.MeshLambertMaterial({ color, ...extra })); m.position.copy(P3(x, y, z)); escena.add(m); return m; }
-const caja = (x0, x1, y0, y1, z0, z1, color, extra) => pieza(new T.BoxGeometry(y1 - y0, z1 - z0, x1 - x0), color, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, extra);
-function banoSencillo() { // dibujo sencillo: no copia los aparatos reales
-  escena.add(new T.HemisphereLight(0xffffff, 0xb9aa9c, 2.6)); const s = new T.DirectionalLight(0xffffff, 1); s.position.set(1, 3, 2); escena.add(s);
-  const lav = pieza(new T.LatheGeometry([[0, 0], [.08, 0], [.13, .05], [.165, .14], [.15, .14], [.11, .05], [0, .03]].map(a => new T.Vector2(...a)), 28), 0xf3f0f0, 6.42, 2.62, .865, { side: T.DoubleSide }); lav.scale.x = .85;
-  caja(6.43, 6.62, 3.02, 3.34, .3, .69, 0xefeded); caja(6.42, 6.62, 3.01, 3.35, .69, .72, 0xf8f6f6); caja(6.3, 6.6, 3.08, 3.28, .0, .34, 0xe9e6e6);
-  const taza = pieza(new T.LatheGeometry([[0, 0], [.1, 0], [.11, .18], [.17, .34], [.18, .4], [.185, .43], [.17, .445], [0, .45]].map(a => new T.Vector2(...a)), 32), 0xf4f2f2, 6.22, 3.18, 0); taza.scale.z = 1.3; taza.scale.x = .95;
-  const v = { transparent: true, opacity: .16, depthWrite: false }; caja(6.03, 6.32, 3.39, 3.4, .02, 1.9, 0xbfe0d8, v); caja(5.57, 6.03, 3.41, 3.42, .02, 1.9, 0xbfe0d8, v);
-}
 function tapas() { // desde arriba: remate de los muros y zona sin ver
-  const M = E.medidas.alto + .004, liso = new T.MeshBasicMaterial({ color: 0x24344d }), raya = document.createElement("canvas"); raya.width = raya.height = 64;
+  const M = E.medidas.alto + .004, liso = new T.MeshBasicMaterial({ color: 0x24344d, toneMapped: false }), raya = document.createElement("canvas"); raya.width = raya.height = 64;
   const r = raya.getContext("2d"); r.fillStyle = "#f7f3ea"; r.fillRect(0, 0, 64, 64); r.strokeStyle = "#c9a96e"; r.lineWidth = 9; r.beginPath(); for (let k = -64; k < 128; k += 32) { r.moveTo(k, 64); r.lineTo(k + 64, 0); } r.stroke();
   const t = new T.CanvasTexture(raya); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(4, 4); t.colorSpace = T.SRGBColorSpace;
   const g = new T.Group(), pon = (x0, x1, y0, y1, mat) => { const m = new T.Mesh(new T.PlaneGeometry(y1 - y0, x1 - x0), mat); m.rotation.x = -Math.PI / 2; m.position.copy(P3((x0 + x1) / 2, (y0 + y1) / 2, M)); g.add(m); };
-  pon(4.22, 5.56, 2.36, 3.37, new T.MeshBasicMaterial({ map: t })); const { largo: L, ancho: A } = E.medidas, b = .12;
-  for (const q of [[-b, 0, -b, A + b], [L, L + b, -b, 4.04 + b], [0, L, -b, 0], [0, 5.56, A, A + b], [5.44, 5.56, A, 4.04 + b], [5.56, L, 4.04, 4.04 + b], [2.84, 2.96, 2.74, A], [0, .3, 2.59, A], [5.56, 5.72, 2.37, 2.47], [6.33, L, 2.36, 2.47], [6.32, L, 3.37, 4.04]]) pon(...q, liso);
-  pon(2.96, 4.22, 2.75, A, new T.MeshBasicMaterial({ color: 0xb7a596 })); g.visible = false; escena.add(g); return g;
+  pon(4.22, 5.56, 2.36, 3.37, new T.MeshBasicMaterial({ map: t, toneMapped: false })); const { largo: L, ancho: A } = E.medidas, b = .12;
+  for (const q of [[-b, 0, -b, A + b], [L, L + b, -b, 4.04 + b], [0, L, -b, 0], [0, 5.56, A, A + b], [5.3, 5.56, A, 4.04 + b], [5.56, L, 4.04, 4.04 + b], [2.84, 2.96, 2.74, A], [0, .3, 2.59, A], [5.56, 5.72, 2.37, 2.47], [6.33, L, 2.36, 2.47], [6.32, L, 3.37, 4.04]]) pon(...q, liso);
+  pon(2.96, 4.22, 2.75, A, new T.MeshBasicMaterial({ color: 0xb7a596, toneMapped: false })); pon(.3, 2.84, 2.99, A, new T.MeshBasicMaterial({ color: 0xe9ebed, toneMapped: false })); g.visible = false; escena.add(g); return g;
 }
-let gTapas;
+let gTapas, casa;
 
 // --- cámara ---
 const base = new T.Matrix4(), vF = new T.Vector3(), vU = new T.Vector3(), vR = new T.Vector3();
@@ -147,7 +126,7 @@ let paseo = null; function pasear() { const m = topePan(); if (quieto || m < 30)
 // --- gestos ---
 const rayo = new T.Raycaster(), marca = { m: null, t: 0 };
 function toque(px, py) {
-  if (modo === "foto") return; const p = new T.Vector2(px / W * 2 - 1, 1 - py / H * 2); rayo.setFromCamera(p, cam); const golpe = rayo.intersectObjects(escena.children.filter(o => o.userData.solido), false)[0]; if (!golpe) return;
+  if (modo === "foto") return; const p = new T.Vector2(px / W * 2 - 1, 1 - py / H * 2); rayo.setFromCamera(p, cam); const golpe = rayo.intersectObjects(casa.casa.children.filter(o => o.userData.solido), false)[0]; if (!golpe) return;
   let x = -golpe.point.z, y = golpe.point.x; if (y < 2.4) y = Math.min(y, 2.05); [x, y] = ajustar(x, y);
   if (arriba) { salirArriba(); Object.assign(yo, { x, y, z: OJO, cab: -.04, ang: x > 3.3 ? 2.6 : .5 }); if (enBano({ x, y })) yo.ang = 1.3; return; }
   const d = Math.hypot(x - yo.x, y - yo.y); if (d < .1) return; const falta = pasos ? pasos.queda : 0, queda = Math.min(d, falta + PASO, PASO * 3);
@@ -180,17 +159,22 @@ function svgPlano(grande) {
 let quien; const cerrarInfo = () => { $("info").hidden = true; quien && quien.focus(); };
 
 // --- arranque ---
-function medir() { W = vista.clientWidth || 1; H = vista.clientHeight || 1; if (pintor) { pintor.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); pintor.setSize(W, H, false); } pan = Math.max(-topePan(), Math.min(topePan(), pan)); ponerFoto(); }
+function medir() { W = vista.clientWidth || 1; H = vista.clientHeight || 1; if (pintor) { pintor.setPixelRatio(Math.min(devicePixelRatio || 1, nitidez)); pintor.setSize(W, H, false); visto = ""; } pan = Math.max(-topePan(), Math.min(topePan(), pan)); ponerFoto(); }
 function entrar() { vista.classList.remove("inicio"); $("entrada").classList.add("fuera"); $("entrada").inert = true; }
-let antes = 0;
+let antes = 0, nitidez = 2, visto = "", lentos = 0, cuadros = 0;
+function vigilar(ms) { // si el celular se queda corto, baja un poco la nitidez para que siga fluido
+  if (document.hidden || ms > 400) return; cuadros++; lentos += ms > 30 ? 1 : 0; if (cuadros < 45) return;
+  if (lentos > 24 && nitidez > 1) { nitidez = Math.max(1, Math.min(nitidez, devicePixelRatio || 1) - .35); medir(); } cuadros = lentos = 0;
+}
 function cuadro(t) {
-  requestAnimationFrame(cuadro); const dt = Math.min(.05, (t - antes) / 1000 || 0); antes = t;
+  requestAnimationFrame(cuadro); const ms = t - antes || 0, dt = Math.min(.05, ms / 1000); antes = t;
   if (paseo && modo === "foto") { paseo.t += dt; pan = Math.sin(Math.min(1, paseo.t / 4.4) * Math.PI * 1.5) * paseo.m * -1; if (paseo.t > 4.4) paseo = null; }
   paso(dt); if (arriba) camaraArriba(); else { if (modo === "foto") { pan = Math.max(-topePan(), Math.min(topePan(), pan)); desvio = pan; mezcla = 1; ponerFoto(); } cam.up.set(0, 1, 0); lente(); mirar(yo); }
   if (marca.t > 0) { marca.t = Math.max(0, marca.t - dt * .8); marca.m.material.opacity = marca.t; }
   marca.m.visible = marca.t > 0; punto.setAttribute("transform", `translate(${yo.x} ${yo.y}) rotate(${yo.ang * 180 / Math.PI})`);
   if (arriba) { const v = P3(4.88, 2.87, 2.33).project(cam), s = $("sinver").style; s.left = (v.x + 1) * W / 2 + "px"; s.top = (1 - v.y) * H / 2 + "px"; }
-  if (modo !== "foto" || +getComputedStyle(foto).opacity < 1 || paseo || dedo) pintor.render(escena, cam);
+  const ahora = [yo.x, yo.y, yo.z, yo.ang, yo.cab, yo.rol, cam.fov, desvio, arriba, gTapas.visible, W, H, nitidez, marca.t].join(); // si nada cambió, no se vuelve a dibujar
+  if (ahora !== visto && (modo !== "foto" || +getComputedStyle(foto).opacity < 1 || paseo || dedo || !visto)) { if (visto) vigilar(ms); visto = ahora; if (!arriba) casa.reflejar(cam); pintor.render(escena, cam); }
 }
 let punto;
 async function iniciar() {
@@ -204,13 +188,8 @@ async function iniciar() {
   E = await (await fetch("espacio.json")).json(); tomarLente(0); $("mini").innerHTML = svgPlano(false); $("plano").innerHTML = svgPlano(true); punto = document.querySelector("#mini .yo");
   const c = E.camaras[10]; Object.assign(yo, { x: c[0], y: c[1], z: c[2], ang: c[3], cab: c[4], rol: c[5] });
   pintor = new T.WebGLRenderer({ canvas: lienzo, antialias: true, powerPreference: "high-performance" }); escena = new T.Scene(); escena.background = new T.Color(0x0d1b2e); cam = new T.PerspectiveCamera(60, 1, .05, 60);
-  const img = new Image(); img.src = "superficies.jpg"; await img.decode(); let tex = new T.Texture(img); tex.needsUpdate = true; tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = Math.min(8, pintor.capabilities.getMaxAnisotropy());
-  pintor.initTexture(tex); const gl = pintor.getContext(); // algunos equipos fallan al subir la imagen: se intenta otra vez con una copia
-  if (gl.getError() !== gl.NO_ERROR) { const copia = document.createElement("canvas"); copia.width = img.naturalWidth; copia.height = img.naturalHeight; copia.getContext("2d").drawImage(img, 0, 0); const t2 = new T.CanvasTexture(copia); t2.colorSpace = tex.colorSpace; t2.anisotropy = tex.anisotropy; tex.dispose(); tex = t2; pintor.initTexture(tex); if (gl.getError() !== gl.NO_ERROR) throw Error("sin textura"); }
-  const ip = new Image(); ip.src = "piso.jpg"; await ip.decode(); const tp = new T.Texture(ip); tp.needsUpdate = true; tp.colorSpace = T.SRGBColorSpace; tp.anisotropy = tex.anisotropy; pintor.initTexture(tp);
-  const { largo: LA, ancho: AN } = E.medidas, suelo = new T.Mesh(malla([{ p: [[0, 0, 0], [LA, 0, 0], [LA, AN, 0], [0, AN, 0]], k: [0, 0, 1], uv: [0, 0, 1, 1] }]), new T.MeshBasicMaterial({ map: tp })); suelo.userData.solido = true; escena.add(suelo);
-  const cuerpo = new T.Mesh(malla(E.superficies), new T.MeshBasicMaterial({ map: tex })); cuerpo.userData.solido = true; escena.add(cuerpo); banoSencillo(); gTapas = tapas();
-  marca.m = new T.Mesh(new T.RingGeometry(.1, .15, 32), new T.MeshBasicMaterial({ color: 0xc9a96e, transparent: true })); marca.m.rotation.x = -Math.PI / 2; escena.add(marca.m);
+  pintor.toneMapping = T.CustomToneMapping; casa = await hacerCasa(pintor, escena, matchMedia("(pointer:coarse)").matches); gTapas = tapas();
+  marca.m = new T.Mesh(new T.RingGeometry(.1, .15, 32), new T.MeshBasicMaterial({ color: 0xc9a96e, transparent: true, toneMapped: false })); marca.m.rotation.x = -Math.PI / 2; escena.add(marca.m);
   medir(); listo = true; mezcla = 1; pintarUI(); for (const [i, t] of [["e-guia", "Ver el recorrido guiado"], ["e-caminar", "Caminar por mi cuenta"]]) { $(i).disabled = false; $(i).textContent = t; } requestAnimationFrame(cuadro);
   if (new URLSearchParams(location.search).has("prueba")) globalThis.recorrido = { mirar: () => 0, yo, estado: () => ({ modo, parada, viaje: !!viaje, pasos: pasos && { ...pasos }, guia: !!guia, pan, arriba }), aParada, andar, verArriba, ajustar, foto, cam, T };
 }
