@@ -14,8 +14,9 @@ const PARADAS = [ // id de la cámara, archivo real y dónde se empieza a camina
 const archivo = i => "fotos/" + PARADAS[i].foto;
 let FW = 1240, FH = 830, E, F, cam, pintor, escena, W = 1, H = 1, listo = false, arriba = false;
 const yo = { x: .4, y: .43, z: 1.14, ang: .79, cab: 0, rol: 0 }; // ang: 0 mira a la ventana, crece hacia la cocina
-let modo = "foto", parada = 0, pan = 0, viaje = null, desvio = 0, meta = null, guia = null, mezcla = 0; // modo: foto | andar | arriba
-const tecla = {}, palo = { x: 0, y: 0 };
+let modo = "foto", parada = 0, pan = 0, viaje = null, desvio = 0, guia = null, mezcla = 0; // modo: foto | andar | arriba
+const tecla = {}, palo = { x: 0, y: 0 }, vel = { ad: 0, la: 0, gi: 0 };
+const PASO = .55, ANDA = .9; let pasos = null; // cada toque avanza un paso corto (m) a paso tranquilo (m/s)
 
 // --- forma ---
 function malla(s) {
@@ -73,13 +74,22 @@ function ponerFoto() { const s = escala(); foto.style.width = FW + "px"; foto.st
 
 // --- por dónde se puede caminar ---
 function ajustar(x, y) {
-  const Z = [[.32, 4.0, .3, 2.42], [.32, 5.7, .3, 2.08], [5.7, 6.12, 1.4, 2.08], [5.94, 6.12, 1.9, 2.95]]; let m = null, md = 1e9;
+  const Z = [[.32, 4.0, .3, 2.42], [.32, 6.12, .3, 2.08], [5.94, 6.12, 1.9, 2.95]]; let m = null, md = 1e9;
   for (const [a, b, c, d] of Z) { const px = Math.min(b, Math.max(a, x)), py = Math.min(d, Math.max(c, y)), q = (px - x) ** 2 + (py - y) ** 2; if (q < md) { md = q; m = [px, py]; } } return m;
 }
 const enBano = p => p.y > 2.1 && p.x > 5;
 function ruta(a, b) { const r = [[a.x, a.y]]; if (enBano(a) !== enBano(b)) r.push(...(enBano(b) ? [[5.95, 1.75]] : [[6.03, 1.8]])); r.push([b.x, b.y]); return r; }
+function avanzar(dx, dy) { [yo.x, yo.y] = ajustar(yo.x + dx, yo.y + dy); }
+function darPasos(dt) { // camina hacia donde se tocó y frena al llegar; otro toque alarga el camino sin detenerse
+  const p = pasos, ban = enBano(p); let [mx, my] = [p.x, p.y];
+  if (ban !== enBano(yo) && (ban ? yo.y < 1.7 || yo.x < 5.9 : yo.y > 1.85)) [mx, my] = ban ? [6, 1.78] : [6.03, 1.78]; // por la puerta del baño
+  const l = Math.hypot(mx - yo.x, my - yo.y); p.v = Math.min(p.v + 2.6 * dt, ANDA, Math.sqrt(2 * 1.6 * p.queda) + .02);
+  const d = quieto ? Math.min(.04, p.queda) : Math.min(p.v * dt, p.queda), x = yo.x, y = yo.y; if (l > 1e-3) avanzar((mx - x) / l * Math.min(d, l), (my - y) / l * Math.min(d, l));
+  p.queda -= d; if (p.queda < .004 || Math.hypot(p.x - yo.x, p.y - yo.y) < .02 || d > 1e-4 && Math.hypot(yo.x - x, yo.y - y) < d * .02) pasos = null;
+}
 const giro = (a, b) => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
 function ir(dest, alLlegar, conFoto) {
+  pasos = null;
   const r = ruta(yo, dest), l = r.slice(1).map((p, i) => Math.hypot(p[0] - r[i][0], p[1] - r[i][1])), total = l.reduce((a, b) => a + b, 0);
   viaje = { r, l, total, t: 0, dur: quieto ? .01 : Math.min(4.2, Math.max(.9, total / 1.35, Math.abs(giro(yo.ang, dest.ang)) / 1.1)), de: { ...yo }, a: dest, d0: desvio, m0: mezcla, m1: conFoto ? 1 : 0, alLlegar };
 }
@@ -91,8 +101,10 @@ function paso(dt) {
     desvio = v.d0 * (1 - e); mezcla = v.m0 + (v.m1 - v.m0) * e; if (v.t >= 1) { viaje = null; v.alLlegar && v.alLlegar(); }
   } else if (modo === "andar") {
     const ad = (tecla.ArrowUp || tecla.w ? 1 : 0) - (tecla.ArrowDown || tecla.s ? 1 : 0) - palo.y, la = (tecla.d ? 1 : 0) - (tecla.a ? 1 : 0), gi = (tecla.ArrowRight ? 1 : 0) - (tecla.ArrowLeft ? 1 : 0) + palo.x;
-    yo.ang += gi * 1.5 * dt; const c = Math.cos(yo.ang), s = Math.sin(yo.ang), v = 1.35 * dt;
-    if (ad || la) [yo.x, yo.y] = ajustar(yo.x + (c * ad - s * la) * v, yo.y + (s * ad + c * la) * v);
+    const suave = 1 - Math.exp(-dt * (quieto ? 60 : 9)); vel.ad += (ad - vel.ad) * suave; vel.la += (la - vel.la) * suave; vel.gi += (gi - vel.gi) * suave;
+    yo.ang += vel.gi * 1.2 * dt; const c = Math.cos(yo.ang), s = Math.sin(yo.ang), v = ANDA * dt;
+    if (ad || la) pasos = null; if (pasos) { do darPasos(dt); while (quieto && pasos); }
+    else if (Math.abs(vel.ad) + Math.abs(vel.la) > .01) avanzar((c * vel.ad - s * vel.la) * v, (s * vel.ad + c * vel.la) * v);
   }
 }
 
@@ -115,10 +127,10 @@ function aParada(i, sigue) {
 let lenteViaje = 0, lenteViaje2 = 0;
 function andar() {
   if (modo !== "foto") return; const f = F * escala(), [x, y] = ajustar(...PARADAS[parada].frente); mostrarFoto(false); modo = "andar"; desvio = pan;
-  ir({ x, y, z: OJO, ang: yo.ang + Math.atan(pan / f), cab: -.04, rol: 0 }, null, false); pan = 0; letrero(matchMedia("(pointer:coarse)").matches ? "Toca el piso para caminar y arrastra para mirar" : "Haz clic en el piso o usa las flechas; arrastra para mirar"); pintarUI();
+  ir({ x, y, z: OJO, ang: yo.ang + Math.atan(pan / f), cab: -.04, rol: 0 }, null, false); pan = 0; letrero(matchMedia("(pointer:coarse)").matches ? "Cada toque en el piso es un paso. Arrastra para mirar" : "Cada clic en el piso es un paso. Arrastra para mirar o usa las flechas"); pintarUI();
 }
 function masCerca() { let m = 0, md = 1e9; PARADAS.forEach((p, i) => { const c = E.camaras[p.id], d = Math.hypot(c[0] - yo.x, c[1] - yo.y) + Math.abs(giro(yo.ang, c[3])) * .8; if (d < md) { md = d; m = i; } }); return m; }
-function verArriba() { pararGuia(); mostrarFoto(false); viaje = null; if (modo !== "andar") { const [x, y] = ajustar(yo.x, yo.y); Object.assign(yo, { x, y, z: OJO, cab: -.04, rol: 0 }); } desvio = 0; mezcla = 0; arriba = true; modo = "arriba"; gTapas.visible = true; $("sinver").hidden = false; letrero("Toca un punto del piso para bajar ahí"); pintarUI(); }
+function verArriba() { pararGuia(); pasos = null; mostrarFoto(false); viaje = null; if (modo !== "andar") { const [x, y] = ajustar(yo.x, yo.y); Object.assign(yo, { x, y, z: OJO, cab: -.04, rol: 0 }); } desvio = 0; mezcla = 0; arriba = true; modo = "arriba"; gTapas.visible = true; $("sinver").hidden = false; letrero("Toca un punto del piso para bajar ahí"); pintarUI(); }
 function salirArriba() { arriba = false; gTapas.visible = false; $("sinver").hidden = true; modo = "andar"; pintarUI(); }
 function camaraArriba() {
   const v = 38, a = W / H, k = Math.tan(T.MathUtils.degToRad(v / 2)), largo = 7.3, ancho = 4.8, util = H < 480 ? .4 : .62, vertical = a < 1;
@@ -138,7 +150,8 @@ function toque(px, py) {
   if (modo === "foto") return; const p = new T.Vector2(px / W * 2 - 1, 1 - py / H * 2); rayo.setFromCamera(p, cam); const golpe = rayo.intersectObjects(escena.children.filter(o => o.userData.solido), false)[0]; if (!golpe) return;
   let x = -golpe.point.z, y = golpe.point.x; if (y < 2.4) y = Math.min(y, 2.05); [x, y] = ajustar(x, y);
   if (arriba) { salirArriba(); Object.assign(yo, { x, y, z: OJO, cab: -.04, ang: x > 3.3 ? 2.6 : .5 }); if (enBano({ x, y })) yo.ang = 1.3; return; }
-  const d = Math.hypot(x - yo.x, y - yo.y); if (d < .15) return; marca.m.position.copy(P3(x, y, .012)); marca.t = 1; const destino = { x, y, z: OJO, ang: yo.ang, cab: yo.cab, rol: 0 }; if (enBano(destino) && !enBano(yo)) destino.ang = 1.3; ir(destino, null, false);
+  const d = Math.hypot(x - yo.x, y - yo.y); if (d < .1) return; const falta = pasos ? pasos.queda : 0, queda = Math.min(d, falta + PASO, PASO * 3);
+  pasos = { x, y, queda, v: pasos ? pasos.v : 0 }; marca.m.position.copy(P3(...ajustar(yo.x + (x - yo.x) * queda / d, yo.y + (y - yo.y) * queda / d), .012)); marca.t = 1;
 }
 let dedo = null;
 lienzo.addEventListener("pointerdown", e => { if (dedo) return; pararGuia(); paseo = null; try { lienzo.setPointerCapture(e.pointerId); } catch { } dedo = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, movio: false }; });
@@ -194,9 +207,11 @@ async function iniciar() {
   const img = new Image(); img.src = "superficies.jpg"; await img.decode(); let tex = new T.Texture(img); tex.needsUpdate = true; tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = Math.min(8, pintor.capabilities.getMaxAnisotropy());
   pintor.initTexture(tex); const gl = pintor.getContext(); // algunos equipos fallan al subir la imagen: se intenta otra vez con una copia
   if (gl.getError() !== gl.NO_ERROR) { const copia = document.createElement("canvas"); copia.width = img.naturalWidth; copia.height = img.naturalHeight; copia.getContext("2d").drawImage(img, 0, 0); const t2 = new T.CanvasTexture(copia); t2.colorSpace = tex.colorSpace; t2.anisotropy = tex.anisotropy; tex.dispose(); tex = t2; pintor.initTexture(tex); if (gl.getError() !== gl.NO_ERROR) throw Error("sin textura"); }
+  const ip = new Image(); ip.src = "piso.jpg"; await ip.decode(); const tp = new T.Texture(ip); tp.needsUpdate = true; tp.colorSpace = T.SRGBColorSpace; tp.anisotropy = tex.anisotropy; pintor.initTexture(tp);
+  const { largo: LA, ancho: AN } = E.medidas, suelo = new T.Mesh(malla([{ p: [[0, 0, 0], [LA, 0, 0], [LA, AN, 0], [0, AN, 0]], k: [0, 0, 1], uv: [0, 0, 1, 1] }]), new T.MeshBasicMaterial({ map: tp })); suelo.userData.solido = true; escena.add(suelo);
   const cuerpo = new T.Mesh(malla(E.superficies), new T.MeshBasicMaterial({ map: tex })); cuerpo.userData.solido = true; escena.add(cuerpo); banoSencillo(); gTapas = tapas();
   marca.m = new T.Mesh(new T.RingGeometry(.1, .15, 32), new T.MeshBasicMaterial({ color: 0xc9a96e, transparent: true })); marca.m.rotation.x = -Math.PI / 2; escena.add(marca.m);
   medir(); listo = true; mezcla = 1; pintarUI(); for (const [i, t] of [["e-guia", "Ver el recorrido guiado"], ["e-caminar", "Caminar por mi cuenta"]]) { $(i).disabled = false; $(i).textContent = t; } requestAnimationFrame(cuadro);
-  if (new URLSearchParams(location.search).has("prueba")) globalThis.recorrido = { mirar: () => 0, yo, estado: () => ({ modo, parada, viaje: !!viaje, guia: !!guia, pan, arriba }), aParada, andar, verArriba, ajustar, foto, cam, T };
+  if (new URLSearchParams(location.search).has("prueba")) globalThis.recorrido = { mirar: () => 0, yo, estado: () => ({ modo, parada, viaje: !!viaje, pasos: pasos && { ...pasos }, guia: !!guia, pan, arriba }), aParada, andar, verArriba, ajustar, foto, cam, T };
 }
 iniciar().catch(e => { console.error(e); entrar(); $("error").hidden = false; $("mini").hidden = true; $("b-foto").hidden = true; $("b-guia").hidden = true; medir(); pintarUI(); });
