@@ -15,10 +15,10 @@ C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace("vec3 CustomTo
 	float n = 1. - .0784 / ( p + .28 - .72 ); return mix( color * n / p, vec3( n ), 1. - 1. / ( .15 * ( p - n ) + 1. ) );
 }`);
 const MAT = { // color, aspereza, metal, textura, fuerza del reflejo
-  piso: [0xffffff, .3, 0, "piso", 1], zocalo: [0xffffff, .45, 0, "piso", .4], laca: [0xf0f3f6, .13, 0, 0, 1], closet: [0xfffaf4, .55, 0, "closet", .6], puerta: [0xffffff, .5, 0, "puerta", .7], marco: [0xf2ecea, .5, 0, "puerta", .7], mueble: [0xffffff, .5, 0, "mueble", .7],
-  granito: [0xffffff, .16, 0, "granito", .6], salpicadero: [0x0f0d0e, .05, 0, 0, .62], oxido: [0xe6e2de, .3, 0, "oxido", .8], oxidopiso: [0xe6e2de, .36, 0, "oxido", .7], marmol: [0xffffff, .12, 0, "marmol", .9], mosaico: [0xc2bab6, .12, 0, "mosaico", 1], mosaicov: [0xc2bab6, .12, 0, "mosaico", 1],
+  piso: [0xffffff, .3, 0, "piso", 1], zocalo: [0xffffff, .45, 0, "piso", .4], laca: [0xf0f3f6, .13, 0, 0, 1], closet: [0xffffff, .55, 0, "closet", .6], puerta: [0xffffff, .5, 0, "puerta", .7], marco: [0xf2ecea, .5, 0, "puerta", .7], mueble: [0xffffff, .5, 0, "mueble", .7],
+  granito: [0xffffff, .16, 0, "granito", .6], salpicadero: [0x251b1b, .05, 0, 0, .9], oxido: [0xe6e2de, .3, 0, "oxido", .8], oxidopiso: [0xe6e2de, .36, 0, "oxido", .7], marmol: [0xffffff, .12, 0, "marmol", .9], mosaico: [0xc2bab6, .12, 0, "mosaico", 1], mosaicov: [0xc2bab6, .12, 0, "mosaico", 1],
   loza: [0xf3f3f2, .06, 0, 0, 1.1], plastico: [0xf4f3f0, .4, 0, 0, .6], marfil: [0xe9e2c4, .4, 0, 0, .6], acero: [0xcfcdca, .3, 1, 0, 1.15], cromo: [0xe9eaec, .07, 1, 0, 1.15], poceta: [0xc9cacb, .27, 1, 0, 1.25],
-  negro: [0x0e0e0f, .25, 0, 0, .5], negrobr: [0x0c0c0d, .1, 0, 0, 1], estante: [0x161618, .45, 0, 0, .3], ranura: [0x35332f, .6, 0, 0, .3], gola: [0xc4c6c8, .35, .2, 0, 1], gola2: [0x1a1817, .8, 0, 0, .1], estufa: [0x050506, .03, 0, 0, 1.5], cantoestufa: [0x6d7073, .18, .8, 0, 1.2], serigrafia: [0x9a9da0, .5, 0, 0, .3], vidriohorno: [0x6a6761, .04, .9, 0, 1], visor: [0x3a3b3c, .15, 0, 0, 1], esmerilado: [0x9ea5a6, .45, 0, 0, .8] };
+  negro: [0x0e0e0f, .25, 0, 0, .5], negrobr: [0x0c0c0d, .1, 0, 0, 1], estante: [0x161618, .45, 0, 0, .3], ranura: [0x35332f, .6, 0, 0, .3], gola: [0xc4c6c8, .35, .2, 0, 1], gola2: [0x1a1817, .8, 0, 0, .1], estufa: [0x050506, .03, 0, 0, 1.5], cantoestufa: [0x6d7073, .18, .8, 0, 1.2], serigrafia: [0x3a3c3f, .4, 0, 0, .5], vidriohorno: [0x6a6761, .04, .9, 0, 1], visor: [0x3a3b3c, .15, 0, 0, 1], esmerilado: [0x9ea5a6, .45, 0, 0, .8] };
 const trae = async u => { const i = new Image(); i.src = u; await i.decode(); return i; };
 export async function hacerCasa(pintor, escena, ligero) {
   const ani = Math.min(8, pintor.capabilities.getMaxAnisotropy()), gl = pintor.getContext(), tx = {};
