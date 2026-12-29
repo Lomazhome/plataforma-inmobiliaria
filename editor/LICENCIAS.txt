@@ -1,0 +1,4 @@
+Mediabunny y su codificador AAC (editor/lib): Mozilla Public License 2.0, sin cambios. https://github.com/Vanilagy/mediabunny
+ONNX Runtime Web (editor/voz/ort*, motor.wasm): MIT, Microsoft. https://github.com/microsoft/onnxruntime
+Whisper base (editor/voz/oir-1.bin, escribir-*.bin, palabras.txt): MIT, OpenAI. Exportado por k2-fsa/sherpa-onnx y reducido por LoMaz Home.
+Música (editor/marca): pista propia de LoMaz Home.

@@ -1,0 +1,1 @@
+{"wasm": ["motor.wasm"], "tokens": "palabras.txt", "oir": ["oir-1.bin"], "escribir": ["escribir-1.bin", "escribir-2.bin"], "total": 96001007}

@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<meta name="robots" content="noindex,nofollow"/>
+<title>Editor de Reels | LoMaz Home</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script type="importmap">{"imports":{"mediabunny":"./editor/lib/mediabunny.min.mjs"}}</script>
+<style>
+:root{--navy:#0D1B2E;--navy-2:#162540;--navy-3:#1d2e4d;--gold:#c9a96e;--gold-d:#a07840;--gold-l:#e8d5b0;--line:rgba(255,255,255,.10);--line-strong:rgba(201,169,110,.35);--txt:#f5f1ea;--txt-soft:#a8a29e;--mal:#f0b4b4;--serif:'Cormorant Garamond',Georgia,serif;--sans:'Inter',system-ui,sans-serif;--expo:cubic-bezier(.16,1,.3,1);color-scheme:dark}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{overflow-x:clip}
+body{font-family:var(--sans);background:var(--navy);color:var(--txt);min-height:100vh;-webkit-font-smoothing:antialiased;line-height:1.6}
+/* ===== Barra superior (la misma del panel) ===== */
+.topbar{position:fixed;top:0;width:100%;z-index:100;background:linear-gradient(180deg,#0A1626 0%,#0D1B2E 100%);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 24px;height:56px}
+.brand{display:flex;align-items:center;gap:.85rem;text-decoration:none}.brand-svg{width:42px;height:42px;flex-shrink:0}.brand-text{font-family:var(--serif);font-size:1.55rem;font-weight:500;letter-spacing:.5px;line-height:1}.brand-text .lo{color:var(--gold)}.brand-text .ho{color:#fff;font-family:var(--sans);font-size:.78rem;letter-spacing:6px;font-weight:400;display:block;margin-top:2px;text-transform:uppercase}.user-email{font-size:.88rem;color:var(--txt);font-weight:500;line-height:1.2}.user-role{font-size:.8125rem;color:var(--gold);letter-spacing:0;margin-top:2px}.btn-back{background:transparent;border:1px solid var(--line);color:var(--txt-soft);padding:.55rem 1.1rem;border-radius:8px;cursor:pointer;font-size:.82rem;font-weight:500;letter-spacing:.5px;transition:all .25s ease;font-family:var(--sans);text-decoration:none;white-space:nowrap}.btn-back:hover{border-color:var(--gold);color:var(--gold);background:rgba(201,169,110,.05)}
+.logo span{color:#c9a96e}
+.user-info{display:flex;align-items:center;gap:12px}
+.user-avatar{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#c9a96e,#a07840);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.85rem}
+.btn-back{background:transparent;border:1px solid var(--line);color:var(--txt-soft);padding:.55rem 1.1rem;border-radius:8px;cursor:pointer;font-size:.82rem;font-weight:500;letter-spacing:.5px;transition:all .25s ease;font-family:var(--sans);text-decoration:none;white-space:nowrap}.btn-back:hover{border-color:var(--gold);color:var(--gold);background:rgba(201,169,110,.05)}
+.wrap{max-width:1080px;margin:0 auto;padding:96px 24px 128px}
+h1{font:500 clamp(2.2rem,6vw,3.1rem)/1.08 var(--serif);letter-spacing:-.01em;text-wrap:balance;overflow-wrap:anywhere}
+h2{font:500 1.625rem/1.2 var(--serif)}
+.sub{margin-top:12px;color:var(--txt-soft);font-size:1.0625rem;max-width:52ch;text-wrap:pretty}
+.que{color:var(--txt-soft);font-size:.9375rem;margin-top:4px;max-width:60ch;text-wrap:pretty}
+.cab{display:flex;gap:24px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap}
+.bloque{margin-top:56px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 20px;border-radius:12px;font:600 .875rem var(--sans);cursor:pointer;text-decoration:none;border:1px solid transparent;transition:background-color .16s ease,border-color .16s ease,color .16s ease,transform .14s var(--expo)}
+.btn:active{transform:scale(.97)}.btn-oro{background:var(--gold);color:var(--navy)}.btn-linea{background:transparent;border-color:var(--line-strong);color:var(--gold-l)}.btn-texto{background:none;color:var(--txt-soft);padding:0 8px;font-weight:500}.btn[disabled]{opacity:.45;cursor:default}.btn.grande{width:100%;min-height:52px;font-size:1rem;margin-top:24px}
+.acc{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;align-items:center}
+.aviso{margin-top:32px;padding:16px 0;border-block:1px solid var(--line-strong);font-size:.9375rem}.mal{color:var(--mal)}
+.filas{list-style:none;margin-top:16px;border-top:1px solid var(--line)}.filas:empty{border:0}
+.fila{display:flex;gap:16px;align-items:center;padding:16px 0;border-bottom:1px solid var(--line)}.fila>div{flex:1;min-width:0}.fila img{width:54px;height:96px;object-fit:cover;border-radius:8px;background:#081120;flex:none}
+.fila h3{font:500 1rem/1.4 var(--sans);overflow-wrap:anywhere}.fila p{color:var(--txt-soft);font-size:.875rem;margin-top:4px}
+.vacio{padding:20px 0;color:var(--txt-soft);font-size:.9375rem}
+.refs{list-style:none;display:flex;gap:16px;flex-wrap:wrap;margin-top:16px}.refs li{width:132px;font-size:.875rem;color:var(--txt-soft)}.refs img{width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:12px;display:block;margin-bottom:8px}.refs b{color:var(--txt);font-weight:500;display:block}
+.estilo{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px 24px;margin-top:16px}.estilo dt{font-size:.875rem;color:var(--txt-soft)}.estilo dd{font-size:1rem}
+.volver{margin:0 0 8px -8px}
+.mesa{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,420px);gap:56px;margin-top:32px;align-items:start}.lado:only-child,.mesa:has(.ver[hidden]){grid-template-columns:minmax(0,640px)}
+.paso{margin-top:32px}.lado>.paso:first-child{margin-top:0}
+.clips{list-style:none;margin-top:16px}
+.clip{display:grid;grid-template-columns:54px minmax(0,1fr) auto;gap:4px 14px;padding:14px 0;border-top:1px solid var(--line);align-items:center}.clip img,.clip .espera{grid-row:1/3;width:54px;height:96px;object-fit:cover;border-radius:8px;background:#081120}
+.clip .nom{font-size:.875rem;color:var(--txt-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.clip .nom b{color:var(--txt);font-weight:500}.clip .mov{grid-row:1/3;grid-column:3;display:flex;flex-direction:column}.clip .mov button{width:44px;height:36px;background:none;border:0;color:var(--txt-soft);cursor:pointer;border-radius:8px;display:grid;place-items:center}.clip .mov svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+input:not([type=file]):not([type=checkbox]),textarea,select{width:100%;border-radius:12px;border:1px solid var(--line);background:#0a1626;color:var(--txt);font:400 1rem/1.5 var(--sans);padding:10px 14px;min-height:46px}textarea{resize:vertical}::placeholder{color:#8b96a8;opacity:1}
+.campo{display:block;margin-bottom:8px}.campo b,.pedir b{font-weight:500;font-size:1rem}.campo span{display:block;color:var(--txt-soft);font-size:.875rem}
+details{margin-top:16px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--gold-l);font-size:.9375rem;font-weight:500}summary::before{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(-45deg);margin-right:12px;transition:transform .16s ease}details[open]>summary::before{transform:rotate(45deg)}
+.estado{min-height:1.5em;margin-top:12px;font-size:.9375rem;color:var(--txt-soft)}.estado.mal{color:var(--mal)}
+.pantalla{position:relative;aspect-ratio:9/16;max-height:72vh;margin:0 auto;border-radius:16px;overflow:hidden;background:#081120}.pantalla canvas,.pantalla video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.avance{position:absolute;inset:auto 0 0;padding:14px 16px;background:#0A1626;font-size:.875rem}.barra{height:4px;border-radius:4px;background:var(--navy-3);overflow:hidden;margin-bottom:8px}.barra i{display:block;height:100%;background:var(--gold);transform-origin:left;transform:scaleX(0);transition:transform .2s linear}
+.tira{display:flex;gap:4px;overflow-x:auto;margin-top:16px;padding-bottom:8px;scrollbar-width:thin;scrollbar-color:var(--navy-3) transparent}.tira button{flex:none;width:62px;background:none;border:0;padding:0;color:var(--txt-soft);font:500 .8125rem/1.3 var(--sans);cursor:pointer;text-align:left}.tira img{width:62px;height:96px;object-fit:cover;border-radius:6px;display:block;margin-bottom:4px;border:2px solid transparent;background:#081120}.tira button[aria-current=true] img{border-color:var(--gold)}.tira b{color:var(--txt);font-weight:600}.tira span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pedir{margin-top:16px}.pedir .linea{display:flex;gap:8px;margin-top:8px}.pedir input{flex:1;min-width:0}
+.ideas{display:flex;flex-wrap:wrap;gap:0 18px;margin-top:4px}.ideas button{background:none;border:0;color:var(--gold-l);font:400 .875rem var(--sans);min-height:44px;cursor:pointer;text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:4px;padding:0}
+.dicho{margin-top:8px;font-size:1rem;min-height:1.5em}
+.frase{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:start;margin-top:8px}.frase input[type=checkbox]{width:22px;height:22px;margin:12px 0 0;accent-color:var(--gold)}.frase.no textarea{opacity:.5}
+.revision{list-style:none;margin-top:8px}.revision li{display:flex;gap:12px;padding:8px 0;font-size:.9375rem;color:var(--txt-soft)}.revision li.no{color:var(--mal)}.revision svg{width:20px;height:20px;flex:none;margin-top:2px;fill:none;stroke:var(--gold);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.revision .no svg{stroke:var(--mal)}
+dialog{border:1px solid var(--line-strong);border-radius:16px;background:var(--navy-2);color:var(--txt);width:min(520px,calc(100vw - 32px));max-height:calc(100dvh - 32px);margin:auto}dialog::backdrop{background:rgba(5,10,18,.72)}.dlg{padding:24px}.dlg h2{margin-bottom:16px}.pie{display:flex;gap:8px;justify-content:flex-end;margin-top:24px}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px;border-radius:4px}
+[hidden]{display:none!important}
+@media (hover:hover) and (pointer:fine){.btn-oro:not([disabled]):hover{background:var(--gold-l)}.btn-linea:not([disabled]):hover{border-color:var(--gold);color:var(--txt)}.btn-texto:hover,.clip .mov button:hover{color:var(--txt)}}
+@media (max-width:860px){.wrap{padding:80px 20px 128px}.mesa,.mesa:has(.ver[hidden]){grid-template-columns:minmax(0,1fr);gap:40px}.cab .btn{width:100%}.pantalla{max-height:66vh}.fila{flex-wrap:wrap}.fila .acc{width:100%;margin-top:0}}
+@media (prefers-reduced-motion:reduce){.btn:active{transform:none}*{transition:none!important}}
+</style>
+<link rel="stylesheet" href="lomaz-panel.css"/>
+</head>
+<body>
+<div class="topbar"><a href="index.html" class="brand"><svg class="brand-svg" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" fill="none"><path d="M30 55 L30 85 L70 85 L70 55" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/><path d="M22 58 L50 30 L78 58" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M45 35 L45 22" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/><path d="M44 85 L44 70 L52 70 L52 85" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/><path d="M82 55 Q83 65 84 75 Q85 82 86 88" stroke="#c9a96e" stroke-width="1.2" stroke-linecap="round"/><path d="M84 60 L80 62 M84 65 L88 67 M85 70 L81 72 M85 75 L89 77 M86 80 L82 82" stroke="#c9a96e" stroke-width="1" stroke-linecap="round"/></svg><div class="brand-text"><span class="lo">LoMaz</span><span class="ho">Home</span></div></a><div class="user-info"><a href="dashboard.html" class="btn-back">← Dashboard</a><div style="position:relative"><div class="user-avatar" id="topAvatar" title="Perfil" style="cursor:pointer">?</div><div id="topAvatarMenu" style="display:none;position:absolute;right:0;top:48px;background:#122036;border:1px solid rgba(201,169,110,.25);border-radius:12px;min-width:210px;box-shadow:0 8px 30px rgba(0,0,0,.45);overflow:hidden;z-index:9999"><div style="padding:.9rem 1.1rem;border-bottom:1px solid rgba(201,169,110,.25)"><div id="topEmail" style="font-size:.9rem;color:#f5f1ea;font-weight:600;white-space:nowrap">&nbsp;</div><div id="topRole" style="font-size:.8125rem;color:#c9a96e;letter-spacing:0;margin-top:2px">&nbsp;</div></div><a href="perfil-asesor.html" style="display:block;padding:.75rem 1.1rem;color:#e8e8ea;text-decoration:none;font-size:.88rem">Mi Perfil</a><a href="mis-propiedades.html" style="display:block;padding:.75rem 1.1rem;color:#e8e8ea;text-decoration:none;font-size:.88rem;border-top:1px solid rgba(255,255,255,.06)">Mis Propiedades</a><a href="clientes.html" style="display:block;padding:.75rem 1.1rem;color:#e8e8ea;text-decoration:none;font-size:.88rem;border-top:1px solid rgba(255,255,255,.06)">Clientes</a><a href="#" id="topLogoutBtn" style="display:block;padding:.75rem 1.1rem;color:#e57373;text-decoration:none;font-size:.88rem;border-top:1px solid rgba(255,255,255,.06)">Cerrar Sesión</a></div></div><script>(function(){function fmtRol(r){if(!r)return"Usuario";var map={admin:"Administrador",administrador:"Administrador",coordinador:"Coordinador",asesor:"Asesor Inmobiliario",asesor_inmobiliario:"Asesor Inmobiliario",externo:"Externo"};var k=String(r).toLowerCase();return map[k]||(r.charAt(0).toUpperCase()+r.slice(1));}async function fillTop(){try{var s=(await sb.auth.getSession()).data.session;if(!s)return;var email=s.user.email||"";var av=document.getElementById("topAvatar");if(av&&email)av.textContent=email.charAt(0).toUpperCase();var r=await sb.from("perfiles_usuarios").select("nombre_completo,rol_id,roles(nombre)").eq("id",s.user.id).single();var p=r.data;if(p){var nombre=(p.nombre_completo||"").trim();if(nombre){document.getElementById("topEmail").textContent=nombre;if(av)av.textContent=nombre.charAt(0).toUpperCase();}var rn=p.roles&&p.roles.nombre?p.roles.nombre:null;document.getElementById("topRole").textContent=fmtRol(rn);}}catch(e){}}(function w(){if(typeof sb!=='undefined'&&sb&&sb.from){fillTop();}else{setTimeout(w,150);}})();var av=document.getElementById("topAvatar"),mn=document.getElementById("topAvatarMenu");if(av){av.addEventListener("click",function(e){e.stopPropagation();mn.style.display=(mn.style.display==="none")?"block":"none";});document.addEventListener("click",function(){mn.style.display="none";});}var lo=document.getElementById("topLogoutBtn");if(lo){lo.addEventListener("click",function(e){e.preventDefault();try{Object.keys(localStorage).filter(function(x){return /sb-.*-auth-token/.test(x)}).forEach(function(x){localStorage.removeItem(x);});}catch(_){}window.location.href="login.html";});}})();</script></div></div>
+<main class="wrap" id="app">
+  <section id="vInicio">
+    <header class="cab"><div><h1>Editor de Reels</h1><p class="sub">Entregas las grabaciones y sale el Reel armado con tus reglas. Se corrige escribiendo.</p></div><button type="button" class="btn btn-oro" data-hacer="nuevo">Empezar un Reel</button></header>
+    <p class="aviso mal" id="noPuede" role="alert" hidden></p>
+    <div class="bloque"><h2>Tus Reels</h2><ul class="filas" id="listaProyectos"></ul></div>
+    <div class="bloque"><h2>Terminados</h2><p class="que">Quedan guardados en este aparato.</p><ul class="filas" id="listaTerminados"></ul></div>
+    <div class="bloque"><h2>Referencias</h2><p class="que">Agrega de tres a cinco videos que te gusten. De ellos se toma el ritmo de los cortes, nunca las imágenes ni las frases.</p><ul class="refs" id="listaRefs"></ul><div class="acc"><button type="button" class="btn btn-linea" data-hacer="ref">Agregar referencia</button></div></div>
+    <div class="bloque"><h2>Mi estilo</h2><p class="que">Con esto empieza cada Reel nuevo.</p><dl class="estilo" id="miEstilo"></dl><div class="acc"><button type="button" class="btn btn-texto" data-hacer="estiloBase">Volver al estilo de LoMaz</button></div></div>
+  </section>
+
+  <section id="vProyecto" hidden>
+    <button type="button" class="btn btn-texto volver" data-hacer="inicio">Volver a tus Reels</button>
+    <h1 id="pNombre"></h1>
+    <div class="mesa">
+      <div class="lado">
+        <div class="paso"><h2>Grabaciones</h2><p class="que">No salen de este aparato.</p>
+          <div class="acc"><button type="button" class="btn btn-linea" data-hacer="habla">Agregar donde hablas</button><button type="button" class="btn btn-linea" data-hacer="apoyo">Agregar tomas del lugar</button></div>
+          <ul class="clips" id="listaClips"></ul></div>
+        <div class="paso"><label class="campo" for="pGancho"><b>Gancho</b><span>La frase que se lee en los primeros segundos</span></label><input id="pGancho" maxlength="90" autocomplete="off" placeholder="Seis metros de altura en la sala"/>
+          <details id="dGuion"><summary>Pegar el guion</summary><label class="campo" for="pGuion"><span>Si lo tienes, los subtítulos salen con tus palabras exactas</span></label><textarea id="pGuion" rows="5"></textarea></details></div>
+        <button type="button" class="btn btn-oro grande" id="bArmar" data-hacer="armar">Armar el Reel</button>
+        <p class="estado" id="eArmar" role="status"></p>
+      </div>
+      <div class="ver" id="ver" hidden>
+        <div class="pantalla"><canvas id="lienzo" width="540" height="960" aria-label="Vista del Reel"></canvas><video id="video" playsinline controls hidden></video><div class="avance" id="avance" hidden><div class="barra"><i id="barra"></i></div><span id="avanceTexto"></span></div></div>
+        <div class="tira" id="tira" tabindex="0" aria-label="Tomas del Reel en orden"></div>
+        <form id="fPedir" class="pedir"><label for="iPedir"><b>Qué corriges</b></label><div class="linea"><input id="iPedir" autocomplete="off" placeholder="Haz el gancho más grande" enterkeyhint="send"/><button class="btn btn-oro" type="submit">Corregir</button></div></form>
+        <div class="ideas" id="ideas"></div>
+        <p class="dicho" id="dicho" role="status"></p>
+        <ul class="filas pedidos" id="listaPedidos"></ul>
+        <details id="dFrases"><summary>Lo que dices</summary><p class="que">Corrige las palabras aquí. La frase sin marcar no sale en el Reel.</p><div id="frases"></div></details>
+        <div class="paso"><h2>Revisión</h2><ul class="revision" id="revision"></ul></div>
+        <div class="acc"><button type="button" class="btn btn-oro" data-hacer="final" id="bFinal">Sacar el video final</button><button type="button" class="btn btn-linea" data-hacer="deshacer" id="bDeshacer">Deshacer</button><button type="button" class="btn btn-texto" data-hacer="guardarEstilo">Guardar como mi estilo</button></div>
+        <p class="estado" id="eFinal" role="status"></p>
+      </div>
+    </div>
+  </section>
+</main>
+<dialog id="dlg" aria-labelledby="dlgT"><form id="dlgF" class="dlg" method="dialog"></form></dialog>
+<input type="file" id="fVideos" accept="video/*" multiple hidden/>
+<datalist id="lugares"><option>Sala</option><option>Comedor</option><option>Cocina</option><option>Alcoba principal</option><option>Baño</option><option>Terraza</option><option>Vista</option><option>Escalera</option><option>Luz natural</option><option>Piscina</option><option>Jacuzzi</option><option>Chimenea</option><option>Jardín</option><option>Gimnasio</option><option>Zona BBQ</option><option>Parqueadero</option><option>Fachada</option><option>Lote</option><option>Bodega</option><option>Local</option></datalist>
+<script>
+var sb=supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);window.sb=sb;
+sb.auth.getSession().then(function(r){if(!r.data.session)location.href="login.html";});
+</script>
+<script src="editor/lomaz-reel-motor.js"></script>
+<script src="editor/lomaz-reel-nube.js"></script>
+<script type="module" src="editor/lomaz-reel-pantalla.js"></script>
+<script src="lomaz-admin-nav.js" defer></script>
+</body>
+</html>

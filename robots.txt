@@ -15,6 +15,7 @@ Disallow: /clientes.html
 Disallow: /comparador.html
 Disallow: /config.js
 Disallow: /dashboard.html
+Disallow: /editor-reels.html
 Disallow: /favoritos.html
 Disallow: /leads.html
 Disallow: /login.html
