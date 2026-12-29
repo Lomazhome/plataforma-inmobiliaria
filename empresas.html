@@ -275,7 +275,7 @@ async function guardar(id){
 const firma=()=>String(yo.nombre_completo||"").trim().split(/\s+/).slice(0,2).join(" ")||"Salomón Mazabell";
 function revisar(){const p=INM.find(x=>x.id===abierto.propiedad_id),f=L.revisarMensaje($("dTexto").value,p,abierto.nombre);$("dFaltan").innerHTML=f.map(t=>"<li>"+esc(t)+"</li>").join("");$("dFaltan").hidden=!f.length;document.querySelector("[data-dlg=aprobar]").disabled=!!f.length;return f;}
 function abrirMensaje(g){abierto=g;$("dTitulo").textContent=g.nombre;const ya=g.escrito_en;$("dQue").textContent=ya?"Este fue el mensaje que quedó aprobado.":"Léelo y cámbialo como quieras. Aprobarlo no lo envía: después lo copias y lo mandas tú.";
-  $("dTexto").value=g.mensaje||"";$("dTexto").readOnly=!!ya;["redactar","guardar","aprobar"].forEach(k=>document.querySelector("[data-dlg="+k+"]").hidden=!!ya);$("dEstado").textContent="";revisar();if(ya)$("dFaltan").hidden=true;$("dlg").showModal();}
+  $("dTexto").value=g.mensaje||"";$("dTexto").readOnly=!!ya;["redactar","guardar","aprobar"].forEach(k=>document.querySelector("[data-dlg="+k+"]").hidden=!!ya);$("dEstado").textContent="";revisar();if(ya)$("dFaltan").hidden=true;$("dlg").showModal();$("dTexto").setSelectionRange(0,0);$("dTexto").scrollTop=0;}
 
 document.addEventListener("click",async ev=>{
   const punto=ev.target.closest("[data-ir]");if(punto){const i=filtradas().findIndex(x=>x.id===punto.dataset.ir);if(i>=VER){VER=i+1;pintar();}const li=$("e-"+punto.dataset.ir);if(li)li.scrollIntoView({block:"start"});return;}
