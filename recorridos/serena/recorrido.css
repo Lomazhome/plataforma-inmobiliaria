@@ -50,4 +50,4 @@ h2{font:600 29px/1.1 "Cormorant Garamond",Georgia,serif;margin:0 70px 10px 0}h3{
 #foto{position:absolute;inset:0;background:rgba(13,27,46,.93);display:grid;place-items:center;padding:calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))}
 #foto figure{margin:0;display:grid;gap:12px;justify-items:center;max-width:min(1200px,100%)}#foto figcaption{font:600 24px/1.1 "Cormorant Garamond",Georgia,serif}
 #foto img{display:block;max-width:100%;max-height:calc(100vh - 170px);border-radius:8px}
-.volver{pointer-events:auto;display:block;line-height:0}.enlace{display:inline-block;padding:12px;color:#fff}#error a{color:#fff}
+.volver{pointer-events:auto;display:block;line-height:0}.enlace{display:inline-block;padding:12px;color:#fff}#error a{color:var(--navy)}
