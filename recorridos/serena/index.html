@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<base href="/recorridos/serena/">
+<title>Recorrido 3D del apartaestudio en Serena del Mar | LoMaz Home</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Recorre en 3D el apartaestudio amoblado en arriendo en Serena del Mar, Cartagena, con sus fotos reales. Recorrido ilustrativo, medidas aproximadas.">
+<meta property="og:title" content="Recorre en 3D este apartaestudio en Serena del Mar">
+<meta property="og:description" content="Camínalo desde tu celular, con sus fotos reales. Medidas aproximadas.">
+<meta property="og:image" content="https://www.lomazhome.com/recorridos/serena/fotos/12.jpg">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="recorrido.css">
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
+</head><body>
+<main id="vista" class="inicio">
+  <canvas id="lienzo" tabindex="0" aria-label="Recorrido en 3D. Arrastra para mirar, toca el piso para caminar."></canvas>
+  <header><a class="volver" href="/propiedad-publica.html?id=8" aria-label="Volver a la ficha"><img src="lib/logo-lomaz.png" alt="LoMaz Home" width="40" height="66"></a>
+    <div><b>Apartaestudio en Serena del Mar</b><span id="donde">Cargando</span></div>
+    <button id="b-info" class="chico" aria-label="Sobre este recorrido">Info</button></header>
+  <p id="sello">Recorrido ilustrativo, medidas aproximadas</p>
+  <p id="pista" role="status"></p>
+  <div id="palanca" aria-hidden="true"><i></i></div>
+  <button id="mini" aria-label="Ver desde arriba"></button>
+  <footer>
+    <div class="acciones"><button id="b-guia" class="boton">Recorrido guiado</button><button id="b-foto" class="boton claro" hidden>Ver la foto real</button><button id="b-bajar" class="boton claro" hidden>Volver adentro</button></div>
+    <nav id="paradas" aria-label="Paradas"></nav>
+  </footer>
+  <section id="entrada"><div>
+    <h1>Entra y recórrelo</h1>
+    <p>Sala, comedor, cocina, alcoba con vestier, dos baños, zona de ropas y vista al jardín, armados en 3D con sus muebles a partir de las fotos y el video.</p>
+    <div id="carga"><i></i></div>
+    <button id="e-guia" class="boton" disabled>Preparando</button>
+    <button id="e-caminar" class="boton claro" disabled>Caminar por mi cuenta</button>
+    <p class="fino">Recorrido ilustrativo, medidas aproximadas.</p>
+    <a class="enlace" href="/propiedad-publica.html?id=8">Volver a la ficha</a></div></section>
+  <section id="info" hidden role="dialog" aria-modal="true" aria-labelledby="t-info"><div class="hoja">
+    <button id="x-info" class="chico" aria-label="Cerrar">Cerrar</button>
+    <h2 id="t-info">Qué es real y qué es aproximado</h2>
+    <p>El recorrido es un modelo en 3D. La forma, los materiales y los colores se copiaron de las fotos y del video del apartaestudio, y la luz es calculada. El botón «Ver la foto real» muestra la foto de ese lado.</p>
+    <div id="plano"></div>
+    <p class="fino">Plano aproximado. No sirve para comprar muebles ni para un contrato.</p>
+    <h3>Aproximado</h3>
+    <p>Las medidas se calcularon con las fotos, usando como regla las baldosas del piso y el mesón de la cocina. Pueden variar unos 20 cm por cuarto, y un poco más en los dos baños y en la zona de ropas, que tienen pocas fotos.</p>
+    <h3>No se ve en las fotos ni en el video</h3>
+    <p>El sanitario y la ducha del baño del pasillo: por eso ese baño se mira solo desde la puerta y lo demás aparece con un letrero. Tampoco se ven el interior de los muebles, el piso de la ducha de la alcoba ni los lados de algunos muebles. Eso es aproximado.</p>
+    <h3>Muebles</h3>
+    <p>Están los muebles y electrodomésticos grandes que salen en las fotos. El sitio exacto puede cambiar y lo que incluye el arriendo es lo que diga el inventario. No aparecen los adornos, los cuadros, la ropa ni los aparatos pequeños.</p>
+    <p>La baldosa, la madera, la colcha y la lámina de flores se armaron con pedazos reales de las fotos, así que las vetas no quedan en el mismo sitio. El jardín que se ve por las ventanas es una foto real tomada desde la terraza.</p>
+  </div></section>
+  <section id="foto" hidden role="dialog" aria-modal="true" aria-labelledby="t-foto"><figure><figcaption id="t-foto">Foto real</figcaption><img id="i-foto" alt=""><button id="x-foto" class="boton claro">Volver al recorrido</button></figure></section>
+  <section id="error" hidden><p>Este equipo no pudo abrir el 3D. Prueba en otro celular o en un computador, o <a href="/propiedad-publica.html?id=8">vuelve a la ficha</a>.</p></section>
+</main>
+<script type="module" src="recorrido.js"></script>
+</body></html>
