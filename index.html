@@ -839,17 +839,26 @@ function renderProps(props) {
 }
 
 // ---- LOAD PROPERTIES FROM SUPABASE ----
+// Inmueble fijo de primero en la portada (el número de su ficha). Si deja de estar activo, no sale.
+// Para quitarlo: poner null.
+const PRIMERO_EN_PORTADA = 37;
+
 async function loadProps() {
   try {
-    const { data, error } = await db
+    const activas = () => db
       .from('propiedades')
       .select('id,titulo,tipo,tipo_propiedad,tipo_negocio,precio,ciudad,barrio,habitaciones,banos,m2_construccion,fotos,estado,tour_virtual_url')
-      .eq('estado', 'activa')
-      .order('visitas', { ascending: false, nullsFirst: false })
-      .order('created_at', { ascending: false })
-      .limit(12);
+      .eq('estado', 'activa');
+    const [{ data, error }, fijo] = await Promise.all([
+      activas()
+        .order('visitas', { ascending: false, nullsFirst: false })
+        .order('created_at', { ascending: false })
+        .limit(12),
+      PRIMERO_EN_PORTADA ? activas().eq('id', PRIMERO_EN_PORTADA) : { data: [] }
+    ]);
     if (error) throw error;
-    allProps = data || [];
+    const primero = fijo.data || [];
+    allProps = primero.concat((data || []).filter(p => !primero.some(f => f.id === p.id)));
     renderProps(allProps);
     // Update hero metric
     // Conteo real de inmuebles activos (sin el tope de 12 de la grilla)
