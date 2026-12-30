@@ -159,6 +159,8 @@ button{font-family:var(--sans)}
 .prop-card__badge{position:absolute;top:14px;left:14px;padding:4px 10px;font-size:.56rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase}
 .badge-v{background:var(--ink);color:var(--cream)}
 .badge-a{background:var(--gold);color:var(--ink)}
+.prop-card__badge.badge-3d{left:auto;right:14px;display:flex;align-items:center;gap:5px;background:var(--ink);color:var(--cream)}
+.badge-3d svg{width:12px;height:12px;color:var(--gold)}
 .prop-card__body{padding:20px 22px 16px;border-bottom:1px solid var(--s200)}
 .prop-card__zone{font-size:.6rem;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--s400);margin-bottom:6px}
 .prop-card__title{font-family:var(--serif);font-size:1.2rem;font-weight:400;color:var(--ink);line-height:1.25;margin-bottom:12px}
@@ -815,12 +817,13 @@ function renderProps(props) {
   grid.innerHTML = props.slice(0,6).map(p => {
     const imgSrc = p.fotos && p.fotos.length > 0 ? p.fotos[0] : null;
     const badge = p.tipo_negocio === 'arriendo' ? '<span class=\"prop-card__badge badge-a\">En Arriendo</span>' : '<span class=\"prop-card__badge badge-v\">En Venta</span>';
+    const tour = /^https:\/\/[^\s"'<>]+$/.test(String(p.tour_virtual_url || '').trim()) ? '<span class="prop-card__badge badge-3d"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg>Recorrido 3D</span>' : '';
     const priceUnit = p.tipo_negocio === 'arriendo' ? '<span class=\"prop-card__unit\">/ mes</span>' : '';
     const imgHtml = imgSrc
       ? '<img class=\"prop-card__img\" src=\"' + imgSrc + '\" alt=\"' + (p.titulo||'Propiedad') + '\" loading=\"lazy\"/>'
       : '<div class=\"prop-card__nophoto\">LH</div>';
     return '<a class=\"prop-card\" href=\"propiedad-publica.html?id=' + p.id + '\">' +
-      '<div class=\"prop-card__wrap\">' + imgHtml + badge + '</div>' +
+      '<div class=\"prop-card__wrap\">' + imgHtml + badge + tour + '</div>' +
       '<div class=\"prop-card__body\">' +
         '<div class=\"prop-card__zone\">' + (p.ciudad||'Bogotá') + (p.barrio ? ' · ' + p.barrio : '') + '</div>' +
         '<div class=\"prop-card__title\">' + (p.titulo||p.tipo||'Propiedad') + '</div>' +
@@ -840,7 +843,7 @@ async function loadProps() {
   try {
     const { data, error } = await db
       .from('propiedades')
-      .select('id,titulo,tipo,tipo_propiedad,tipo_negocio,precio,ciudad,barrio,habitaciones,banos,m2_construccion,fotos,estado')
+      .select('id,titulo,tipo,tipo_propiedad,tipo_negocio,precio,ciudad,barrio,habitaciones,banos,m2_construccion,fotos,estado,tour_virtual_url')
       .eq('estado', 'activa')
       .order('visitas', { ascending: false, nullsFirst: false })
       .order('created_at', { ascending: false })
