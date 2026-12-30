@@ -194,7 +194,7 @@ async function iniciar() {
   pintor = new T.WebGLRenderer({ canvas: lienzo, antialias: true, powerPreference: "high-performance" }); escena = new T.Scene(); escena.background = new T.Color(0x0d1b2e); cam = new T.PerspectiveCamera(60, 1, .05, 60);
   pintor.toneMapping = T.CustomToneMapping; casa = await hacerCasa(pintor, escena, matchMedia("(pointer:coarse)").matches); gTapas = tapas();
   marca.m = new T.Mesh(new T.RingGeometry(.1, .15, 32), new T.MeshBasicMaterial({ color: 0xc9a96e, transparent: true, toneMapped: false })); marca.m.rotation.x = -Math.PI / 2; escena.add(marca.m);
-  medir(); listo = true; mezcla = 1; pintarUI(); for (const [i, t] of [["e-guia", "Ver el recorrido guiado"], ["e-caminar", "Caminar por mi cuenta"]]) { $(i).disabled = false; $(i).textContent = t; } requestAnimationFrame(cuadro);
+  medir(); lente(); mirar(yo); await pintor.compileAsync(escena, cam); listo = true; mezcla = 1; pintarUI(); for (const [i, t] of [["e-guia", "Ver el recorrido guiado"], ["e-caminar", "Caminar por mi cuenta"]]) { $(i).disabled = false; $(i).textContent = t; } requestAnimationFrame(cuadro);
   if (new URLSearchParams(location.search).has("prueba")) globalThis.recorrido = { mirar: () => 0, yo, estado: () => ({ modo, parada, viaje: !!viaje, pasos: pasos && { ...pasos }, guia: !!guia, pan, arriba }), aParada, andar, verArriba, ajustar, foto, cam, T };
 }
 iniciar().catch(e => { console.error(e); entrar(); $("error").hidden = false; $("mini").hidden = true; $("b-foto").hidden = true; $("b-guia").hidden = true; medir(); pintarUI(); });
