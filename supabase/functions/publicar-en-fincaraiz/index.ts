@@ -13,6 +13,7 @@
 // ============================================================
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { mapCategorias, categoriasAntiguas, listaCaract, normTxt, leerCategorias, previasDe, combinar, tope } from "./caracteristicas.js";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -88,97 +89,6 @@ async function getAgenteFR() {
   return _AGENTE_CACHE;
 }
 
-// Mapa LoMaz Home -> ids de caracteristicas de Finca Raiz.
-// FUENTE VALIDA (confirmada 28/08/2026): el catalogo bueno para mapear las
-// caracteristicas NO es la lista cruda de GET /category, sino el enum + la
-// descripcion del campo "categories" del OpenAPI Integradores 1.0.0
-// (app.swaggerhub.com/apis-docs/Fincaraiz.com.co/Integradores/1.0.0).
-// Todos los ids de abajo estan verificados contra ese enum.
-const CAT_MAP = {
-  "piscina": 17, "piscina climatizada": 17, "piscina privada": 17,
-  "jacuzzi": 125, "sauna": 125, "turco": 125,
-  "gimnasio": 103,
-  "cancha de tenis": 101, "cancha futbol": 163, "cancha squash": 100, "cancha multiple": 102,
-  "juegos infantiles": 106, "parque infantil": 106, "zona infantil": 106,
-  "salon comunal": 112, "salon social": 112,
-  "zona bbq": 177, "terraza bbq": 177,
-  "senderos ecologicos": 107, "zonas verdes": 107,
-  "porteria 24h": 115, "conserjeria": 115,
-  "seguridad 24h": 147, "vigilancia privada": 245,
-  "camara seguridad": 117, "camaras de seguridad": 117,
-  "control acceso": 253, "citofono": 130, "alarma": 120,
-  "porton electrico": 152, "puerta blindada": 218,
-  "cuarto de escoltas": 108,
-  "detector de humo": 212, "detector incendio": 149,
-  "ascensor": 13, "elevador de carga": 317,
-  "gas natural": 133, "aire acondicionado": 1,
-  "calefaccion": 116, "calentador agua": 116,
-  "pozo agua": 166, "cisterna": 150, "planta electrica": 118,
-  "internet fibra optica": 190,
-  "terraza": 10, "balcon": 32, "patio": 16, "jardin": 7,
-  "sotano": 274, "mezanine": 153, "mezzanine": 153,
-  "estudio": 122, "cuarto servicio": 123, "bano servicio": 273,
-  "lavanderia": 134, "zona de ropas": 134,
-  "closets": 180, "closet": 180, "vestidor": 180, "vestier": 180,
-  "cuarto util": 11, "deposito": 11, "bodega privada": 11,
-  "cocina integral": 20, "cocina semi integral": 174, "cocina equipada": 174,
-  "cocina abierta": 131, "cocina americana": 131,
-  "comedor auxiliar": 132,
-  "horno": 174, "estufa gas": 174, "estufa electrica": 174,
-  "microondas": 174, "nevera": 174, "lavavajillas": 174,
-  "chimenea": 129, "barra desayunadora": 127,
-  "parqueadero cubierto": 207, "parqueadero descubierto": 290,
-  "parqueadero doble": 109, "parqueadero visitantes": 5,
-  "parqueadero moto": 164, "parqueadero privado": 230, "parqueadero comunal": 164,
-  "vista al mar": 126, "vista a la montana": 126, "vista panoramica": 126,
-  "vista ciudad": 126, "vista al lago": 126,
-  "frente parque": 142, "esquinero": 201,
-  "amoblado": 19,
-  "pisos en madera": 217, "pisos en porcelanato": 4, "pisos en marmol": 4
-};
-// Tipo de piso declarado en LoMaz Home -> id de caracteristica de Finca Raiz.
-const PISO_MAP = {
-  "madera": 217, "laminado": 217, "parquet": 217,
-  "marmol": 4, "baldosa": 4, "porcelanato": 4, "ceramica": 4,
-  "alfombra": 216, "cemento": 191
-};
-function normTxt(s) {
-  const t = String(s || "").toLowerCase().normalize("NFD");
-  let out = "";
-  for (let i = 0; i < t.length; i++) {
-    const c = t.charAt(i);
-    const n = t.charCodeAt(i);
-    if (n >= 768 && n <= 879) continue;
-    if ((c >= "a" && c <= "z") || (c >= "0" && c <= "9")) out += c;
-    else out += " ";
-  }
-  return out.replace(/[ ]+/g, " ").trim();
-}
-function _listaCaract(p) {
-  const vals = [];
-  const add = function (v) {
-    if (!v) return;
-    if (Array.isArray(v)) { v.forEach(function (x) { if (x) vals.push(String(x)); }); return; }
-    if (typeof v === "string") {
-      const s = v.trim();
-      if (!s) return;
-      if (s.charAt(0) === "[") { try { add(JSON.parse(s)); return; } catch (_e) { /* noop */ } }
-      s.split(",").forEach(function (x) { if (x.trim()) vals.push(x.trim()); });
-    }
-  };
-  add(p.caracteristicas);
-  add(p.amenidades);
-  return vals;
-}
-function mapCategorias(p) {
-  const ids = [];
-  const push = function (id) { if (id && ids.indexOf(id) === -1) ids.push(id); };
-  _listaCaract(p).forEach(function (t) { push(CAT_MAP[normTxt(t)]); });
-  if (p.deposito === true) push(11);
-  if (p.tiene_piscina === true) push(17);
-  push(PISO_MAP[normTxt(p.tipo_piso)]);
-  return ids.sort(function (a, b) { return a - b; });
-}
 // Antiguedad: Finca Raiz espera el CODIGO del rango, no los anios.
 // 0 Indefinido | 1 Menor a un anio | 2 De 1 a 8 | 3 De 9 a 15 | 4 De 16 a 30 | 5 Mas de 30
 function ageFor(p) {
@@ -204,7 +114,7 @@ function ageFor(p) {
 // Condicion del inmueble (enum de Finca Raiz)
 function conditionFor(p) {
   const t = normTxt(p.estado_conservacion || p.condicion || "");
-  const cs = _listaCaract(p).map(function (x) { return normTxt(x); });
+  const cs = listaCaract(p).map(function (x) { return normTxt(x); });
   if (cs.indexOf("construccion nueva") >= 0 || t.indexOf("nuev") >= 0) return 1;
   if (cs.indexOf("recien remodelado") >= 0 || t.indexOf("remodel") >= 0) return 4;
   if (t.indexOf("excelente") >= 0) return 2;
@@ -215,10 +125,7 @@ function conditionFor(p) {
 }
 // Pisos interiores (0 sin especificar, 18 = mas de 16)
 function interiorFloorsFor(p) {
-  const n = Number(p.niveles || p.pisos_totales || 0);
-  if (!isFinite(n) || n <= 0) return 0;
-  if (n > 16) return 18;
-  return Math.round(n);
+  return tope(p.niveles || p.pisos_totales, 16, 18);
 }
 // Descripcion completa: titulo + descripcion + como llegar
 function descFor(p) {
@@ -281,7 +188,7 @@ function buildListingPayload(p, opts) {
     description: descFor(p),
     price: Number(p.precio) || 0,
     area: Number(p.m2_construccion) || Number(p.area_construida) || Number(p.area_total) || 0,
-    address: { address: p.direccion || p.barrio || p.ciudad || "Bogota" },
+    address: { address: String(p.direccion || p.barrio || p.ciudad || "Bogota").slice(0, 120) },
     locations: {
       location_point: {
         latitude: p.latitud || 4.710988,
@@ -294,11 +201,13 @@ function buildListingPayload(p, opts) {
   payload.currency = currencyId(p);
   if (SECRETS.FR_AGENT) payload.client_agent = SECRETS.FR_AGENT;
   else if (_ag && _ag.id) payload.client_agent = _ag.id;
-  if (p.habitaciones > 0) { payload.rooms = p.habitaciones; payload.bedrooms = p.habitaciones; }
-  if (p.banos > 0) payload.baths = p.banos;
-  if (p.garajes > 0) payload.garages = p.garajes;
-  if (p.piso > 0) payload.floor = p.piso;
-  if (p.estrato > 0) payload.stratum = p.estrato;
+  // Los topes son los del OpenAPI (20 = mas de 19 habitaciones, 10 = mas de 9 banos, 11 = mas de 10 garajes,
+  // 18 = mas de 16 pisos; el 17 no existe). Un numero por fuera hace rechazar el envio completo.
+  if (p.habitaciones > 0) { payload.rooms = tope(p.habitaciones, 19, 20); payload.bedrooms = payload.rooms; }
+  if (p.banos > 0) payload.baths = tope(p.banos, 9, 10);
+  if (p.garajes > 0) payload.garages = tope(p.garajes, 10, 11);
+  if (p.piso > 0) payload.floor = tope(p.piso, 16, 18);
+  if (p.estrato > 0 && p.estrato <= 6) payload.stratum = p.estrato;
   const _adm = Number(p.precio_admin || p.administracion || 0) || 0;
   if (_adm > 0) payload.administration = { is_included: false, price: _adm };
   else if (payload.offer === "rent") payload.administration = { is_included: true, price: 0 };
@@ -308,7 +217,8 @@ function buildListingPayload(p, opts) {
   else if (_terr > 0 && (payload.property_type === "lot" || payload.property_type === "house-lot" || payload.property_type === "farm" || payload.property_type === "country-house")) payload.living_area = _terr;
   // Casas: si no se envia land_area, Finca Raiz repite el area construida como
   // "Area del terreno". Se envia el terreno de la ficha. (Corregido 23/12/2026)
-  if (_terr > 0 && payload.property_type === "house") payload.land_area = _terr;
+  // Finca Raiz la acepta en casa, lote, finca, casa campestre y casa lote.
+  if (_terr > 0 && ["house", "lot", "farm", "country-house", "house-lot"].includes(payload.property_type)) payload.land_area = _terr;
   // "age" SI existe y SI es escribible: espera el CODIGO del rango (0..5) del
   // OpenAPI, no el numero de anios. Por eso 13 o 2015 se descartaban en silencio.
   payload.age = ageFor(p);
@@ -328,6 +238,34 @@ function buildListingPayload(p, opts) {
   const _cats = mapCategorias(p);
   if (_cats.length > 0) payload.categories = _cats;
   return [payload];
+}
+
+// ---- Memoria de lo enviado (tabla portal_envios) ----
+// Guarda las caracteristicas de cada envio y como estaba el aviso antes. Con eso la siguiente actualizacion sabe
+// que puso LoMaz Home y que se puso a mano. Si la tabla falla, el aviso se actualiza igual y no se borra nada.
+const BD = Deno.env.get("SUPABASE_URL") || "";
+const BD_LLAVE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+function bdHeaders() { return { "Content-Type": "application/json", apikey: BD_LLAVE, Authorization: "Bearer " + BD_LLAVE }; }
+async function previasGuardadas(id, aviso) {
+  try {
+    const r = await fetch(BD + "/rest/v1/portal_envios?select=enviado,creado_en&portal=eq.fincaraiz&propiedad_id=eq." + encodeURIComponent(id) + "&aviso=eq." + encodeURIComponent(aviso) + "&order=id.desc&limit=10", { headers: bdHeaders() });
+    return previasDe(await r.json());
+  } catch (_e) { return null; }
+}
+async function guardarEnvio(id, aviso, enviado, antes) {
+  try {
+    await fetch(BD + "/rest/v1/portal_envios", { method: "POST", headers: bdHeaders(), body: JSON.stringify({ propiedad_id: Number(id), portal: "fincaraiz", aviso: aviso, enviado: enviado, antes: antes }) });
+  } catch (_e) { /* el aviso ya se envio */ }
+}
+// El aviso tal como esta hoy en Finca Raiz. null si no se pudo leer.
+async function leerAvisoFR(listingId) {
+  try {
+    const h = frcolHeaders();
+    h["Cookie"] = "client_id=" + SECRETS.FR_CLIENT;
+    const r = await fetch(SECRETS.FR_URL + "/listing/" + encodeURIComponent(listingId) + "?_ts=" + Date.now(), { method: "GET", headers: h });
+    if (!r.ok) return null;
+    return await r.json();
+  } catch (_e) { return null; }
 }
 
 Deno.serve(async (req) => {
@@ -595,6 +533,23 @@ function readListingResult(task) {
       // hace que la tarea de multimedia termine en ERROR. Con omitir_fotos:true
       // se actualiza solo la ficha y se deja la galeria como esta.
       if (body.omitir_fotos === true) delete _payU[0].photos;
+      // La lista de caracteristicas que se envia reemplaza la del aviso: se lee primero lo que tiene hoy y se
+      // conserva lo que se puso a mano. Si no se puede leer, no se mandan caracteristicas y quedan como estan.
+      const _antesU = await leerAvisoFR(_lidU);
+      const _catsHoy = leerCategorias(_antesU);
+      const _nuevasU = mapCategorias(_pu);
+      let _avisoU = "", _guardarU = _nuevasU;
+      if (_catsHoy) {
+        let _previasU = await previasGuardadas(_pu.id, _lidU);
+        if (!_previasU) { _previasU = categoriasAntiguas(_pu); _guardarU = _nuevasU.concat(_previasU); }
+        _payU[0].categories = combinar(_nuevasU, _catsHoy, _previasU).categorias;
+      } else {
+        delete _payU[0].categories;
+        _avisoU = "Finca Raiz no dejo leer el aviso, asi que las caracteristicas quedaron como estaban.";
+      }
+      // Lo que la ficha no aclara (antiguedad en 0, estado del inmueble) no pisa lo que el aviso ya tenga.
+      if (!_payU[0].age) delete _payU[0].age;
+      if (typeof body.condition !== "number") delete _payU[0].condition;
       const rU = await fetch(SECRETS.FR_URL + "/listing", {
         method: "PATCH", headers: frcolHeaders(), body: JSON.stringify(_payU)
       });
@@ -607,8 +562,9 @@ function readListingResult(task) {
       }
       const prU = await pollTask(jU.task.id);
       const resU = readListingResult(prU.task);
+      if (_catsHoy && !(prU.done && !prU.ok)) await guardarEnvio(_pu.id, _lidU, _guardarU, _antesU);
       return new Response(
-        JSON.stringify({ ok: !!(prU.done && prU.ok), status: prU.done ? (prU.ok ? "actualizado" : "error") : "en_proceso", task_id: jU.task.id, listing_id: resU.listing_id || _lidU, msg: resU.error || "", fincaraiz: prU.task }),
+        JSON.stringify({ ok: !!(prU.done && prU.ok), status: prU.done ? (prU.ok ? "actualizado" : "error") : "en_proceso", task_id: jU.task.id, listing_id: resU.listing_id || _lidU, msg: resU.error || "", caracteristicas: _catsHoy ? "actualizadas" : "sin_cambios", nota: _avisoU, fincaraiz: prU.task }),
         { status: 200, headers: { ...CORS, "Content-Type": "application/json" } }
       );
     }

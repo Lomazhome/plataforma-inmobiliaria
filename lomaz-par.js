@@ -274,7 +274,7 @@
       }
       function recibido(x) { return !!x && (x.ok || x.status === "en_proceso"); }
       var j = await enviar(conFotos);
-      if (recibido(j)) return { ok: true, ids: ids };
+      if (recibido(j)) return { ok: true, ids: ids, nota: j.nota ? " " + j.nota : "" };
       // Que un problema con las fotos no deje el aviso con el precio viejo.
       if (conFotos && j && recibido(await enviar(false))) return { ok: false, res: await cerrar(prop.id, "fincaraiz", "error", ids, "[fotos_pendientes] El aviso recibió el precio y los datos, pero Finca Raíz no aceptó las fotos: " + textoFR(j, "sin detalle") + ". Revísalas allá o guarda otra vez.") };
       return { ok: false, res: await cerrar(prop.id, "fincaraiz", "error", ids, (conFotos ? "[fotos_pendientes] " : "") + "El aviso sigue publicado, pero no recibió los cambios: " + textoFR(j, "Finca Raíz no respondió")) };
@@ -294,7 +294,7 @@
       if (p.otro) return cerrar(prop.id, "fincaraiz", "error", a, p.marcas + "No recibió los cambios: el aviso se creó como «" + p.de.replace(/_/g, " ") + "» y Finca Raíz no permite cambiarle el negocio. Retíralo y guarda otra vez con Finca Raíz marcado; se usará un aviso nuevo de tu plan.");
       var u = await actualizarFR(prop, a, p.fotos);
       if (!u.ok) return u.res;
-      return activo(a.estado) ? cerrar(prop.id, "fincaraiz", "activo", u.ids, "Aviso actualizado en Finca Raíz.") : activarFR(prop.id, u.ids);
+      return activo(a.estado) ? cerrar(prop.id, "fincaraiz", "activo", u.ids, "Aviso actualizado en Finca Raíz." + (u.nota || "")) : activarFR(prop.id, u.ids);
     }
     async function buscarFR(a) {
       var ultima = null;

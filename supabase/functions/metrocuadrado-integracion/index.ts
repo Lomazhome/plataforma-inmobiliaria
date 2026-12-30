@@ -1,6 +1,7 @@
 // Edge Function: metrocuadrado-integracion
 // Integra Lomaz Home con la API de Metrocuadrado: autenticacion, publicar, actualizar, despublicar, consultar y catalogos.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { amenidadesDe, amenidadesAntiguas, catalogoValido, filtrar, leerAviso, firmas, previasDe, combinar, campoDe } from "./caracteristicas.js";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -245,17 +246,6 @@ function limpiarTexto(t: any, max: number) {
   return s;
 }
 
-// Valores EXACTOS que acepta Metrocuadrado para builtTime (con tildes y enie; probado el 30-09-2026):
-// "Entre 0 y 5 años", "Entre 5 y 10 años", "Entre 10 y 20 años", "Más de 20 años", "Remodelado".
-function builtTimeDesde(p: any) {
-  const a = Number(p.antiguedad ?? p.edad_inmueble ?? -1);
-  if (!(a >= 0)) return null;
-  if (a <= 5) return "Entre 0 y 5 años";
-  if (a <= 10) return "Entre 5 y 10 años";
-  if (a <= 20) return "Entre 10 y 20 años";
-  return "Más de 20 años";
-}
-
 function agentIdDe(p: any, cfg: any) {
   const v = Number((p && p.metro_agent_id) || (cfg && cfg.account_id) || Deno.env.get("METRO_AGENT_ID") || 0);
   return Number.isFinite(v) && v > 0 ? v : null;
@@ -283,8 +273,29 @@ async function puedeGestionar(admin: any, prop: any, uid: string | null): Promis
   return await esAdmin(admin, uid);
 }
 
+// Catalogo oficial de caracteristicas por tipo de inmueble (cambia poco: se guarda en memoria 6 horas).
+const CATALOGOS = new Map<string, { hasta: number; datos: any[] }>();
+async function getCatalogo(ambiente: string, tipo: number): Promise<any[]> {
+  const clave = ambiente + "|" + tipo, guardado = CATALOGOS.get(clave);
+  if (guardado && guardado.hasta > Date.now()) return guardado.datos;
+  for (const amb of [ambiente, ambiente, "prod"]) {
+    try {
+      const r = await fetch(baseUrls(amb).base + "/rest-catalogue/amenities/?realEstateType=" + tipo, { headers: { "Content-Type": "application/json", "x-api-key": xApiKey(amb) } });
+      const datos = await r.json();
+      if (r.ok && catalogoValido(datos)) { CATALOGOS.set(clave, { hasta: Date.now() + 6 * 3600e3, datos }); return datos; }
+    } catch (_e) { /* se reintenta */ }
+  }
+  if (guardado) return guardado.datos;
+  throw new Error("Metrocuadrado no entrego su lista de caracteristicas, asi que no se envio nada para no dejar el aviso incompleto. Intenta de nuevo en unos minutos.");
+}
+
+function tipoInmueble(p: any): number {
+  return Number(p.metro_realestate_type || REALESTATE_TYPE[p.tipo_propiedad] || 1);
+}
+
 // Arma el payload segun la documentacion PTEC: valida lo obligatorio y omite lo vacio.
-function buildPayload(p: any, responseUrl: string, cfg?: any) {
+// Las caracteristicas (amenities) las pone quien llama, ya revisadas con el catalogo.
+function buildPayload(p: any, amenities: Record<string, any>, responseUrl: string, cfg?: any) {
   const faltan: string[] = [];
   if (!p.metro_city_id || !p.metro_zone_id || !p.metro_sector_id) faltan.push("el mapeo de ciudad/zona/sector de Metrocuadrado");
   if (p.latitud === null || p.latitud === undefined || p.longitud === null || p.longitud === undefined) faltan.push("latitud y longitud (Metrocuadrado las exige)");
@@ -299,30 +310,9 @@ function buildPayload(p: any, responseUrl: string, cfg?: any) {
   if (precio < 100000) faltan.push("un precio valido (minimo 100.000)");
   if (faltan.length) throw new Error("No se puede publicar en Metrocuadrado. Falta: " + faltan.join("; ") + ".");
 
-  const realEstateType = Number(p.metro_realestate_type || REALESTATE_TYPE[p.tipo_propiedad] || 1);
+  const realEstateType = tipoInmueble(p);
   const realEstateOffer = Number(p.metro_business_type || (p.tipo_operacion === "arriendo" ? 2 : 1));
   const admin = Math.round(Number(p.precio_admin ?? p.administracion) || 0);
-  const areaConstruida = Number(p.m2_construccion || p.area_construida || 0);
-  const areaPrivada = Number(p.m2_terreno || p.area_total || areaConstruida || 0);
-
-  const amenities: Record<string, any> = {};
-  const set = (k: string, val: any) => { if (val !== null && val !== undefined && val !== "") amenities[k] = val; };
-  set("builtTime", builtTimeDesde(p));
-  if (Number(p.habitaciones) > 0) set("rooms", String(Number(p.habitaciones)));
-  if (p.banos !== null && p.banos !== undefined) set("bathrooms", String(Number(p.banos)));
-  const gar = Number(p.garajes ?? p.parqueaderos ?? -1);
-  if (gar >= 0) set("garages", String(gar));
-  if (areaConstruida > 0) set("builtArea", String(areaConstruida));
-  if (areaPrivada > 0) set("area", String(areaPrivada));
-  if (Number(p.piso) > 0) set("floorNumber", String(Number(p.piso)));
-  const asc = Number(p.num_elevadores || 0);
-  if (asc > 0) { set("lifts", String(Math.min(asc, 4))); set("elevator", true); }
-  set("negotiable", p.precio_negociable ? "true" : "false");
-  set("petsAllowed", p.acepta_mascotas ? "true" : "false");
-  if (p.deposito === true) set("utilityRoom", "true");
-  if (p.tiene_piscina === true) set("pool", "true");
-  set("inBuilding", true);
-  set("residentialZone", true);
 
   const payload: Record<string, any> = {
     realEstateType,
@@ -349,6 +339,46 @@ function buildPayload(p: any, responseUrl: string, cfg?: any) {
   const ag = agentIdDe(p, cfg);
   if (ag) payload.agentId = ag;
   return payload;
+}
+
+// ---- Memoria de lo enviado (tabla portal_envios) ----
+// Guarda las caracteristicas de cada envio y como estaba el aviso antes. Con eso la siguiente actualizacion sabe que
+// puso LoMaz Home y que se puso a mano en el portal, y queda una copia para deshacer.
+async function guardarEnvio(admin: any, id: any, aviso: string, enviado: string[] | null, antes: any) {
+  const { error } = await admin.from("portal_envios").insert({ propiedad_id: id, portal: "metrocuadrado", aviso, enviado, antes });
+  if (error) console.error("portal_envios: " + error.message);
+}
+
+// El aviso tal como esta hoy en Metrocuadrado (GET /rest-api/realestate/{codigo}).
+async function leerRealEstate(base: string, llave: string, token: string, codigo: string): Promise<any> {
+  for (let i = 0; i < 2; i++) {
+    try {
+      const r = await fetch(base + "/rest-api/realestate/" + encodeURIComponent(codigo), { headers: { "x-api-key": llave, token } });
+      const t = await r.text();
+      let j: any = null;
+      try { j = JSON.parse(t); } catch (_e) { j = null; }
+      if (r.ok && j) return j;
+      if (r.status < 500) return { lectura_fallida: r.status, respuesta: t.slice(0, 500) };
+    } catch (_e) { /* se reintenta */ }
+  }
+  return { lectura_fallida: -1 };
+}
+
+// Espera hasta unos 16 segundos el resultado de la transaccion. Devuelve el motivo si la rechazaron; "" si no.
+async function rechazoTransaccion(base: string, llave: string, token: string, tx: any): Promise<string> {
+  if (!tx) return "";
+  for (let i = 0; i < 4; i++) {
+    await new Promise((r) => setTimeout(r, 4000));
+    try {
+      const r = await fetch(base + "/rest-api/transactions/" + encodeURIComponent(String(tx)), { headers: { "x-api-key": llave, token } });
+      const d: any = await r.json().catch(() => null);
+      if (!d || !Number(d.code)) continue;
+      if (Number(d.code) < 400) return "";
+      const msgs = (Array.isArray(d.messageList) ? d.messageList : []).map((m: any) => m && m.message).filter(Boolean).join(" ");
+      return msgs || ("codigo " + d.code);
+    } catch (_e) { /* se reintenta */ }
+  }
+  return "";
 }
 
 Deno.serve(async (req) => {
@@ -554,7 +584,10 @@ Deno.serve(async (req) => {
         if (error || !prop) return json({ error: "Propiedad no encontrada" }, 404);
         if (!(await puedeGestionar(admin, prop, uid))) return json({ error: "No tienes permiso sobre esta propiedad" }, 403);
         const token = await getToken(admin, ambiente, cfg);
-        const payload = buildPayload(prop, responseUrl, cfg);
+        const tipo = tipoInmueble(prop);
+        const ficha = amenidadesDe(prop, tipo);
+        const nuevas = filtrar({ ...ficha.supuestas, ...ficha.seguras }, await getCatalogo(ambiente, tipo));
+        const payload = buildPayload(prop, nuevas.amenidades, responseUrl, cfg);
         const urls = baseUrls(ambiente);
         const resp = await fetch(urls.base + "/rest-api/realestate/publish", {
             method: "POST",
@@ -589,6 +622,7 @@ Deno.serve(async (req) => {
               metro_status: "publicado",
               metro_last_published_at: new Date().toISOString(),
             }).eq("id", prop.id);
+          if (realEstateId) await guardarEnvio(admin, prop.id, realEstateId, firmas(nuevas.amenidades), null);
           return json({ status: resp.status, ok: true, transactionId: txId, realEstateId: realEstateId || null, mensajes, respuesta: Object.keys(parsed).length ? parsed : respBody }, 200);
         }
         return json({ status: resp.status, respuesta: Object.keys(parsed).length ? parsed : respBody }, resp.status);
@@ -600,9 +634,37 @@ Deno.serve(async (req) => {
         if (error || !prop) return json({ error: "Propiedad no encontrada" }, 404);
         if (!(await puedeGestionar(admin, prop, uid))) return json({ error: "No tienes permiso sobre esta propiedad" }, 403);
         const token = await getToken(admin, ambiente, cfg);
-        const payload: any = buildPayload(prop, responseUrl, cfg);
-        if (prop.metro_realestate_id) payload.realEstateId = prop.metro_realestate_id;
+        const codigo = String(prop.metro_realestate_id || "");
+        if (!codigo) return json({ error: "Esta propiedad no tiene un aviso registrado en Metrocuadrado para actualizar" }, 400);
         const urls = baseUrls(ambiente);
+        const tipo = tipoInmueble(prop);
+        const catalogo = await getCatalogo(ambiente, tipo);
+        // Metrocuadrado reemplaza todo el aviso con lo que se envia. Se lee primero lo que tiene hoy y se conserva lo
+        // que se puso a mano alla. Si no se puede leer, no se envia nada: seria borrar esos datos.
+        const antes = await leerRealEstate(urls.base, xApiKey(ambiente), token, codigo);
+        const actuales = leerAviso(antes, catalogo);
+        if (!actuales) {
+          await guardarEnvio(admin, prop.id, codigo, null, antes);
+          return json({ error: "No se pudo leer el aviso en Metrocuadrado, asi que no se envio nada para no borrar lo que se puso a mano alla. Intenta de nuevo en unos minutos." }, 502);
+        }
+        const ficha = amenidadesDe(prop, tipo);
+        const { data: filas } = await admin.from("portal_envios").select("enviado, creado_en").eq("propiedad_id", prop.id).eq("portal", "metrocuadrado").eq("aviso", codigo).order("id", { ascending: false }).limit(10);
+        const guardadas = previasDe(filas);
+        const previas = guardadas || firmas(amenidadesAntiguas(prop));
+        const mezcla = combinar(ficha, actuales, previas);
+        const revisadas = filtrar(mezcla.amenidades, catalogo);
+        const perdidas = mezcla.conservadas.filter((k: string) => revisadas.fuera.includes(k));
+        if (perdidas.length) {
+          await guardarEnvio(admin, prop.id, codigo, null, antes);
+          return json({ error: "El aviso tiene datos puestos a mano en Metrocuadrado que no se pueden volver a enviar tal cual (" + perdidas.join(", ") + "), asi que no se envio nada para no borrarlos." }, 409);
+        }
+        const payload: any = buildPayload(prop, revisadas.amenidades, responseUrl, cfg);
+        payload.realEstateId = codigo;
+        // Administracion y video: si la ficha no los trae, se dejan los que ya tenga el aviso.
+        const adminHoy = Math.round(Number(campoDe(antes, "administration")) || 0);
+        if (!payload.administration && adminHoy >= 10000) payload.administration = String(adminHoy);
+        const videoHoy = campoDe(antes, "video");
+        if (!payload.video && /^https:\/\//i.test(videoHoy)) payload.video = videoHoy;
         const resp = await fetch(urls.base + "/rest-api/realestate/update", {
             method: "PUT",
             headers: { "Content-Type": "application/json", "x-api-key": xApiKey(ambiente), token },
@@ -611,7 +673,14 @@ Deno.serve(async (req) => {
         const respBody = await resp.text();
         let parsed: any = {};
         try { parsed = JSON.parse(respBody); } catch (_e) { /* noop */ }
-        return json({ status: resp.status, respuesta: Object.keys(parsed).length ? parsed : respBody }, resp.status);
+        const respuesta = Object.keys(parsed).length ? parsed : respBody;
+        if (!(resp.status >= 200 && resp.status < 300)) return json({ status: resp.status, respuesta }, resp.status);
+        // Un 2xx solo dice «recibido»: el rechazo, si lo hay, llega unos segundos despues en la transaccion.
+        const rechazo = await rechazoTransaccion(urls.base, xApiKey(ambiente), token, parsed.transactionId || parsed.transaction_id);
+        if (rechazo) return json({ status: 422, error: "Metrocuadrado no acepto los cambios: " + rechazo, respuesta }, 422);
+        const deLaFicha = filtrar({ ...ficha.supuestas, ...ficha.seguras }, catalogo).amenidades;
+        await guardarEnvio(admin, prop.id, codigo, firmas(deLaFicha).concat(guardadas ? [] : previas), antes);
+        return json({ status: resp.status, ok: true, conservadas: mezcla.conservadas, no_admitidas: revisadas.fuera, respuesta }, 200);
       }
 
       if (action === "unpublish" && (req.method === "PATCH" || req.method === "POST")) {
