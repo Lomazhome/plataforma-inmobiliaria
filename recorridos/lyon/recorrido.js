@@ -111,6 +111,6 @@ async function iniciar() {
   const barra = $("carga").firstElementChild; let av = 6; const reloj = setInterval(() => { av += (92 - av) * .08; barra.style.width = av + "%"; }, 250);
   pintor = new T.WebGLRenderer({ canvas: lienzo, antialias: true, powerPreference: "high-performance" }); escena = new T.Scene(); escena.background = new T.Color(0x0d1b2e); cam = new T.PerspectiveCamera(60, 1, .05, 80); pintor.toneMapping = T.CustomToneMapping;
   casa = await hacerCasa(pintor, escena, tactil); clearInterval(reloj); gTapas = tapas(); marca = { t: 0, m: new T.Mesh(new T.RingGeometry(.1, .15, 32), new T.MeshBasicMaterial({ color: 0xc9a96e, transparent: true, toneMapped: false })) }; marca.m.rotation.x = -PI / 2; escena.add(marca.m);
-  medir(); listo = true; vista.classList.add("listo"); pintarUI(); for (const [i, t] of [["e-guia", "Ver el recorrido guiado"], ["e-caminar", "Caminar por mi cuenta"]]) { $(i).disabled = false; $(i).textContent = t; } requestAnimationFrame(cuadro);
+  medir(); lente(); mirar(yo); await pintor.compileAsync(escena, cam); listo = true; vista.classList.add("listo"); pintarUI(); for (const [i, t] of [["e-guia", "Ver el recorrido guiado"], ["e-caminar", "Caminar por mi cuenta"]]) { $(i).disabled = false; $(i).textContent = t; } requestAnimationFrame(cuadro);
 }
 iniciar().catch(er => { console.error(er); vista.classList.remove("inicio"); $("entrada").hidden = true; $("error").hidden = false; for (const i of ["mini", "b-guia", "paradas"]) $(i).hidden = true; });
