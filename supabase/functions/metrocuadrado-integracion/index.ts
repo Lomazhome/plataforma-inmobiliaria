@@ -639,29 +639,22 @@ Deno.serve(async (req) => {
         const urls = baseUrls(ambiente);
         const tipo = tipoInmueble(prop);
         const catalogo = await getCatalogo(ambiente, tipo);
-        // Metrocuadrado reemplaza todo el aviso con lo que se envia. Se lee primero lo que tiene hoy y se conserva lo
-        // que se puso a mano alla. Si no se puede leer, no se envia nada: seria borrar esos datos.
+        // Metrocuadrado reemplaza todo el aviso con lo que se envia, y su consulta (comprobado el 1/01/2027) devuelve
+        // precio, areas y estado, pero NO las caracteristicas. Por eso la verdad es la ficha, mas lo que se puso a mano
+        // en el portal y quedo guardado en portal_envios (antes.amenities). Si algun dia la consulta las trae, se usan.
         const antes = await leerRealEstate(urls.base, xApiKey(ambiente), token, codigo);
-        const actuales = leerAviso(antes, catalogo);
-        if (!actuales) {
-          await guardarEnvio(admin, prop.id, codigo, null, antes);
-          return json({ error: "No se pudo leer el aviso en Metrocuadrado, asi que no se envio nada para no borrar lo que se puso a mano alla. Intenta de nuevo en unos minutos." }, 502);
-        }
+        const { data: manual } = await admin.from("portal_envios").select("antes").eq("propiedad_id", prop.id).eq("portal", "metrocuadrado").eq("aviso", codigo).not("antes->amenities", "is", null).order("id", { ascending: false }).limit(1);
+        const actuales = leerAviso(antes, catalogo) || leerAviso(manual && manual[0] && manual[0].antes, catalogo) || {};
         const ficha = amenidadesDe(prop, tipo);
         const { data: filas } = await admin.from("portal_envios").select("enviado, creado_en").eq("propiedad_id", prop.id).eq("portal", "metrocuadrado").eq("aviso", codigo).order("id", { ascending: false }).limit(10);
         const guardadas = previasDe(filas);
         const previas = guardadas || firmas(amenidadesAntiguas(prop));
         const mezcla = combinar(ficha, actuales, previas);
         const revisadas = filtrar(mezcla.amenidades, catalogo);
-        const perdidas = mezcla.conservadas.filter((k: string) => revisadas.fuera.includes(k));
-        if (perdidas.length) {
-          await guardarEnvio(admin, prop.id, codigo, null, antes);
-          return json({ error: "El aviso tiene datos puestos a mano en Metrocuadrado que no se pueden volver a enviar tal cual (" + perdidas.join(", ") + "), asi que no se envio nada para no borrarlos." }, 409);
-        }
         const payload: any = buildPayload(prop, revisadas.amenidades, responseUrl, cfg);
         payload.realEstateId = codigo;
         // Administracion y video: si la ficha no los trae, se dejan los que ya tenga el aviso.
-        const adminHoy = Math.round(Number(campoDe(antes, "administration")) || 0);
+        const adminHoy = Math.round(Number(campoDe(antes, "priceAdmin") || campoDe(antes, "administration")) || 0);
         if (!payload.administration && adminHoy >= 10000) payload.administration = String(adminHoy);
         const videoHoy = campoDe(antes, "video");
         if (!payload.video && /^https:\/\//i.test(videoHoy)) payload.video = videoHoy;

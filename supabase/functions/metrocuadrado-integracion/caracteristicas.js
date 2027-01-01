@@ -5,8 +5,8 @@
 //  - Solo se manda lo que dice la ficha. Lo que la ficha no aclara (p. ej. cuántos ascensores) no se inventa.
 //  - Cada tipo de inmueble admite unas características distintas: manda el catálogo oficial de Metrocuadrado
 //    (GET /rest-catalogue/amenities/?realEstateType=N), que se aplica en filtrar().
-//  - Al actualizar, Metrocuadrado reemplaza TODO lo del aviso. Por eso combinar() conserva lo que alguien
-//    puso a mano en el portal y solo quita lo que LoMaz Home había enviado y ya no está en la ficha.
+//  - Al actualizar, Metrocuadrado reemplaza TODO lo del aviso. Por eso combinar() suma a la ficha lo que se puso
+//    a mano en el portal (guardado en portal_envios) y solo quita lo que LoMaz Home había enviado y ya no está en la ficha.
 
 export function norm(s) {
   return String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -51,6 +51,7 @@ const MAPA = {
   "cocina integral": { fullKitchen: SI }, "cocina abierta": { kitchenForm: "Abierta" }, "cocina americana": { americanKitchen: SI },
   "comedor auxiliar": { auxiliaryDinningRoom: SI }, "sala comedor": { dinningRoomType: "Sala Comedor" },
   "comedor independiente": { dinningRoomType: "Comedor Independiente" },
+  "1 closet": { wardrobes: "1" }, "2 closets": { wardrobes: "2" }, "3 closets": { wardrobes: "3" }, "4 o mas closets": { wardrobes: "4" },
   "horno": { oven: SI }, "lavavajillas": { dishwasher: SI }, "extractor": { extractor: SI }, "chimenea": { chimney: SI },
   "parqueadero cubierto": { coveredGarage: SI, parkingType: "Cubierto" }, "parqueadero descubierto": { parkingType: "Descubierto" },
   "parqueadero visitantes": { visitorParkingLot: SI }, "bahias de parqueo": { parkingBays: SI },

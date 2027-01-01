@@ -130,7 +130,9 @@ test("Finca Raíz: lee las categorías del aviso o avisa que no pudo", () => {
 
 // ---------- Las funciones completas, con portales de mentira ----------
 function mundoMC(op = {}) {
-  const m = { aviso: { realEstateId: "20387-M1", administration: 395000, video: "", amenities: { gym: "true", suitableForChildren: "true", inBuilding: "true", petsAllowed: "false" } }, envios: [], puts: [], posts: [] };
+  // La consulta real no trae características; lo puesto a mano se guardó antes en portal_envios.
+  const m = { aviso: { id: "20387-M1", priceAdmin: "395000", publicationState: "P" }, puts: [], posts: [],
+    envios: op.sinManual ? [] : [{ enviado: null, antes: { amenities: { suitableForChildren: "true", wardrobes: "3" } }, creado_en: "2026-12-30T00:00:00Z" }] };
   const tablas = {
     configuracion_portales: () => ({ activo: true, ambiente: "prod", username: "u", password: "p", identification: "n" }),
     metro_tokens: () => ({ token: "vigente", expires_at: new Date(Date.now() + 36e5).toISOString() }),
@@ -140,7 +142,9 @@ function mundoMC(op = {}) {
   const cliente = () => ({
     auth: { getUser: async () => ({ data: { user: { id: op.usuario || "asesor" } } }) },
     from: (t) => {
-      const q = { then: (ok) => Promise.resolve({ data: t === "portal_envios" ? m.envios.slice().reverse() : null, error: null }).then(ok) };
+      let soloManual = false;
+      const q = { then: (ok) => Promise.resolve({ data: t === "portal_envios" ? m.envios.slice().reverse().filter((x) => !soloManual || (x.antes && x.antes.amenities)) : null, error: null }).then(ok) };
+      q.not = () => { soloManual = true; return q; };
       for (const k of ["select", "eq", "gte", "order", "limit", "update", "upsert"]) q[k] = () => q;
       q.insert = async (d) => { m.envios.push({ ...structuredClone(d), creado_en: new Date().toISOString() }); return { error: null }; };
       q.single = q.maybeSingle = async () => ({ data: tablas[t] ? tablas[t]() : null, error: null });
@@ -150,7 +154,7 @@ function mundoMC(op = {}) {
   const red = async (u, o) => {
     if (u.includes("/rest-catalogue/amenities/")) return op.sinCatalogo ? { status: 500, json: "error" } : { json: catalogo(Number(u.match(/realEstateType=(\d+)/)[1])) };
     if (u.endsWith("/realestate/20387-M1")) return op.ilegible ? { status: 404, json: { message: "x" } } : { json: m.aviso };
-    if (u.endsWith("/realestate/update")) { m.puts.push(o.body); if (!op.rechaza) m.aviso = { ...o.body }; return { json: { transactionId: "tx" } }; }
+    if (u.endsWith("/realestate/update")) { m.puts.push(o.body); return { json: { transactionId: "tx" } }; }
     if (u.endsWith("/realestate/publish")) { m.posts.push(o.body); return { json: { transactionId: "tx" } }; }
     if (u.includes("/transactions/")) return { json: op.rechaza ? { code: 400, messageList: [{ message: "dato no valido" }] } : { code: 200, resourceId: "20387-M1" } };
     throw new Error("dirección inesperada " + u);
@@ -171,8 +175,9 @@ test("función de Metrocuadrado: actualizar suma la ficha, conserva lo manual y 
   assert.equal(e.amenities.suitableForChildren, "true");
   assert.equal(e.amenities.cctv, "true");
   assert.equal(e.amenities.petsAllowed, "true");
-  assert.deepEqual(r.json.conservadas, ["suitableForChildren"]);
-  assert.equal(m.envios[0].antes.amenities.gym, "true", "queda la copia de cómo estaba");
+  assert.equal(e.amenities.wardrobes, "3");
+  assert.deepEqual(r.json.conservadas, ["suitableForChildren", "wardrobes"]);
+  assert.equal(m.envios[1].antes.priceAdmin, "395000", "queda la copia de cómo estaba");
   // Segunda vez: sigue igual, y al desmarcar «Gimnasio» en la ficha se va del aviso sin llevarse lo manual.
   const f = ANGELES.caracteristicas;
   try {
@@ -185,25 +190,26 @@ test("función de Metrocuadrado: actualizar suma la ficha, conserva lo manual y 
 
 test("función de Metrocuadrado: la administración y el video del aviso no se pierden si la ficha no los trae", async () => {
   const m = await mundoMC({ ficha: { precio_admin: 0 } }).abrir();
-  m.aviso.administration = "10000"; m.aviso.video = "https://youtu.be/x";
+  m.aviso.priceAdmin = "10000"; m.aviso.video = "https://youtu.be/x";
   await m.actualizar();
   assert.deepEqual([m.puts[0].administration, m.puts[0].video], ["10000", "https://youtu.be/x"]);
 });
 
-test("función de Metrocuadrado: si no puede leer el aviso o el catálogo, no envía nada", async () => {
-  for (const op of [{ ilegible: true }, { sinCatalogo: true }]) {
-    const m = await mundoMC(op).abrir(), r = await m.actualizar();
-    assert.ok(r.status >= 500, JSON.stringify(r.json));
-    assert.match(r.json.error, /no se envio nada/);
-    assert.equal(m.puts.length, 0);
-  }
+test("función de Metrocuadrado: sin el catálogo no envía nada; sin copia de lo manual envía lo de la ficha", async () => {
+  const m = await mundoMC({ sinCatalogo: true }).abrir(), r = await m.actualizar();
+  assert.ok(r.status >= 500, JSON.stringify(r.json));
+  assert.match(r.json.error, /no se envio nada/);
+  assert.equal(m.puts.length, 0);
+  const n = await mundoMC({ ilegible: true, sinManual: true }).abrir();
+  assert.equal((await n.actualizar()).status, 200);
+  assert.equal(n.puts[0].amenities.gym, "true");
 });
 
 test("función de Metrocuadrado: un rechazo que llega después se muestra como error y no queda anotado como enviado", async () => {
   const m = await mundoMC({ rechaza: true }).abrir(), r = await m.actualizar();
   assert.equal(r.status, 422);
   assert.match(r.json.error, /dato no valido/);
-  assert.equal(m.envios.length, 0);
+  assert.equal(m.envios.length, 1, "solo sigue la copia de lo manual");
 });
 
 test("función de Metrocuadrado: otra persona no puede actualizar, y publicar manda las características", async () => {
@@ -216,15 +222,16 @@ test("función de Metrocuadrado: otra persona no puede actualizar, y publicar ma
 });
 
 async function mundoFR(op = {}) {
-  const m = { aviso: { categories: [103, 116, 140, 297], age: 4 }, envios: [], patch: [] };
+  // Hoy la consulta de un aviso en Finca Raíz responde 500: lo puesto a mano sale de portal_envios.
+  const m = { aviso: null, patch: [], envios: op.sinManual ? [] : [{ enviado: null, antes: { categories: [103, 116, 140, 297] }, creado_en: "2026-12-30T00:00:00Z" }] };
   const id = "14a48e93-17fe-49ae-87dd-b6b50ddc6745";
   const red = async (u, o) => {
     if (u.includes("/rest/v1/portal_envios")) {
       if (o.method === "POST") { m.envios.push({ ...o.body, creado_en: new Date().toISOString() }); return { status: 201, json: "" + "{}" }; }
-      return { json: m.envios.slice().reverse() };
+      return { json: m.envios.slice().reverse().filter((x) => !u.includes("antes->categories") || (x.antes && x.antes.categories)) };
     }
-    if (u.includes("/listing/" + id)) { m.cookie = o.headers.Cookie; return op.ilegible ? { status: 401, json: {} } : { json: m.aviso }; }
-    if (u.endsWith("/listing") && o.method === "PATCH") { m.patch.push(o.body[0]); if (o.body[0].categories) m.aviso.categories = o.body[0].categories; return { json: { task: { id: "t1" } } }; }
+    if (u.includes("/listing/" + id)) { m.cookie = o.headers.Cookie; return m.aviso ? { json: m.aviso } : { status: 500, json: "<h1>Server Error (500)</h1>" }; }
+    if (u.endsWith("/listing") && o.method === "PATCH") { m.patch.push(o.body[0]); return { json: { task: { id: "t1" } } }; }
     if (u.includes("/task/")) return { json: { task: { status: "COMPLETED", content: [{ listing_id: id, status: "COMPLETED" }] } } };
     if (u.includes("/agent")) return { json: [{ id: 7, email: "a@b.co", phone: "1" }] };
     throw new Error("dirección inesperada " + u);
@@ -244,20 +251,18 @@ test("función de Finca Raíz: actualizar conserva lo manual, corrige «Caldera�
   assert.equal(e.currency, 4);
   assert.equal(e.price, 325000000);
   assert.ok(!("photos" in e) && !("condition" in e));
-  assert.deepEqual(m.envios[0].antes.categories, [103, 116, 140, 297]);
+  assert.deepEqual(r.json.conservadas, [140]);
   assert.match(m.cookie, /^client_id=c$/);
   await m.actualizar({ ...ANGELES, caracteristicas: ["Balcón"] });
   assert.deepEqual(m.patch[1].categories, [4, 32, 140]);
 });
 
-test("función de Finca Raíz: si no puede leer el aviso, actualiza lo demás y deja las características quietas", async () => {
-  const m = await mundoFR({ ilegible: true }), r = await m.actualizar({ ...ANGELES, antiguedad: 0, garajes: 12, piso: 17, tipo_propiedad: "lote", m2_terreno: 736 });
+test("función de Finca Raíz: sin características no manda la lista vacía, y respeta los topes", async () => {
+  const m = await mundoFR({ sinManual: true }), r = await m.actualizar({ ...ANGELES, caracteristicas: [], tipo_piso: null, antiguedad: 0, garajes: 12, piso: 17, tipo_propiedad: "lote", m2_terreno: 736 });
   assert.equal(r.json.ok, true);
-  assert.match(r.json.nota, /quedaron como estaban/);
   const e = m.patch[0];
   assert.ok(!("categories" in e) && !("age" in e));
   assert.deepEqual([e.garages, e.floor, e.land_area], [11, 18, 736]);
-  assert.equal(m.envios.length, 0);
 });
 
 // ---------- Panel ----------

@@ -2,8 +2,8 @@
 // Sin red ni base de datos, para poder probarlo en tests/caracteristicas-portales.test.mjs.
 //
 // Los números salen del campo «categories» del OpenAPI oficial (Integradores 1.0.0, leído el 30/12/2026).
-// Al actualizar, la lista que se envía reemplaza la del aviso: combinar() conserva lo que alguien puso a mano
-// en el portal y solo quita lo que LoMaz Home había enviado y ya no está en la ficha.
+// Al actualizar, la lista que se envía reemplaza la del aviso: combinar() suma a la ficha lo que se puso a mano
+// en el portal (guardado en portal_envios) y solo quita lo que LoMaz Home había enviado y ya no está en la ficha.
 
 export function normTxt(s) {
   return String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -34,7 +34,7 @@ export const CAT_MAP = {
   "sotano": 274, "mezanine": 153, "mezzanine": 153,
   "estudio": 122, "cuarto servicio": 123, "bano servicio": 273, "bano auxiliar": 121,
   "lavanderia": 134, "zona de ropas": 134,
-  "closets": 180, "closet": 180, "vestidor": 180, "vestier": 180, "hall de alcobas": 124, "despensa": 155,
+  "closets": 180, "closet": 180, "1 closet": 180, "2 closets": 180, "3 closets": 180, "4 o mas closets": 180, "vestidor": 180, "vestier": 180, "hall de alcobas": 124, "despensa": 155,
   "cuarto util": 11, "deposito": 11, "bodega privada": 11,
   "cocina integral": 20, "cocina semi integral": 174, "cocina equipada": 174,
   "cocina abierta": 131, "cocina americana": 131,

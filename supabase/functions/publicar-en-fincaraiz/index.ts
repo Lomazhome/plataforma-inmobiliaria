@@ -242,7 +242,7 @@ function buildListingPayload(p, opts) {
 
 // ---- Memoria de lo enviado (tabla portal_envios) ----
 // Guarda las caracteristicas de cada envio y como estaba el aviso antes. Con eso la siguiente actualizacion sabe
-// que puso LoMaz Home y que se puso a mano. Si la tabla falla, el aviso se actualiza igual y no se borra nada.
+// que puso LoMaz Home y que se puso a mano. Si la tabla falla, el aviso se actualiza igual con lo de la ficha.
 const BD = Deno.env.get("SUPABASE_URL") || "";
 const BD_LLAVE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 function bdHeaders() { return { "Content-Type": "application/json", apikey: BD_LLAVE, Authorization: "Bearer " + BD_LLAVE }; }
@@ -256,6 +256,14 @@ async function guardarEnvio(id, aviso, enviado, antes) {
   try {
     await fetch(BD + "/rest/v1/portal_envios", { method: "POST", headers: bdHeaders(), body: JSON.stringify({ propiedad_id: Number(id), portal: "fincaraiz", aviso: aviso, enviado: enviado, antes: antes }) });
   } catch (_e) { /* el aviso ya se envio */ }
+}
+// Lo que se puso a mano en el portal y quedo guardado: la copia mas reciente que traiga categorias.
+async function manualGuardado(id, aviso) {
+  try {
+    const r = await fetch(BD + "/rest/v1/portal_envios?select=antes&portal=eq.fincaraiz&propiedad_id=eq." + encodeURIComponent(id) + "&aviso=eq." + encodeURIComponent(aviso) + "&antes->categories=not.is.null&order=id.desc&limit=1", { headers: bdHeaders() });
+    const filas = await r.json();
+    return Array.isArray(filas) && filas[0] ? filas[0].antes : null;
+  } catch (_e) { return null; }
 }
 // El aviso tal como esta hoy en Finca Raiz. null si no se pudo leer.
 async function leerAvisoFR(listingId) {
@@ -533,20 +541,16 @@ function readListingResult(task) {
       // hace que la tarea de multimedia termine en ERROR. Con omitir_fotos:true
       // se actualiza solo la ficha y se deja la galeria como esta.
       if (body.omitir_fotos === true) delete _payU[0].photos;
-      // La lista de caracteristicas que se envia reemplaza la del aviso: se lee primero lo que tiene hoy y se
-      // conserva lo que se puso a mano. Si no se puede leer, no se mandan caracteristicas y quedan como estan.
+      // La lista de caracteristicas que se envia reemplaza la del aviso, y la consulta del aviso en Finca Raiz responde
+      // con error 500 (comprobado el 1/01/2027 con 11 avisos). Por eso la verdad es la ficha, mas lo que se puso a mano
+      // en el portal y quedo guardado en portal_envios (antes.categories). Si algun dia la consulta sirve, se usa.
       const _antesU = await leerAvisoFR(_lidU);
-      const _catsHoy = leerCategorias(_antesU);
+      const _catsHoy = leerCategorias(_antesU) || leerCategorias(await manualGuardado(_pu.id, _lidU)) || [];
       const _nuevasU = mapCategorias(_pu);
-      let _avisoU = "", _guardarU = _nuevasU;
-      if (_catsHoy) {
-        let _previasU = await previasGuardadas(_pu.id, _lidU);
-        if (!_previasU) { _previasU = categoriasAntiguas(_pu); _guardarU = _nuevasU.concat(_previasU); }
-        _payU[0].categories = combinar(_nuevasU, _catsHoy, _previasU).categorias;
-      } else {
-        delete _payU[0].categories;
-        _avisoU = "Finca Raiz no dejo leer el aviso, asi que las caracteristicas quedaron como estaban.";
-      }
+      let _previasU = await previasGuardadas(_pu.id, _lidU), _guardarU = _nuevasU;
+      if (!_previasU) { _previasU = categoriasAntiguas(_pu); _guardarU = _nuevasU.concat(_previasU); }
+      const _mezclaU = combinar(_nuevasU, _catsHoy, _previasU);
+      if (_mezclaU.categorias.length) _payU[0].categories = _mezclaU.categorias;
       // Lo que la ficha no aclara (antiguedad en 0, estado del inmueble) no pisa lo que el aviso ya tenga.
       if (!_payU[0].age) delete _payU[0].age;
       if (typeof body.condition !== "number") delete _payU[0].condition;
@@ -562,9 +566,9 @@ function readListingResult(task) {
       }
       const prU = await pollTask(jU.task.id);
       const resU = readListingResult(prU.task);
-      if (_catsHoy && !(prU.done && !prU.ok)) await guardarEnvio(_pu.id, _lidU, _guardarU, _antesU);
+      if (!(prU.done && !prU.ok)) await guardarEnvio(_pu.id, _lidU, _guardarU, _antesU);
       return new Response(
-        JSON.stringify({ ok: !!(prU.done && prU.ok), status: prU.done ? (prU.ok ? "actualizado" : "error") : "en_proceso", task_id: jU.task.id, listing_id: resU.listing_id || _lidU, msg: resU.error || "", caracteristicas: _catsHoy ? "actualizadas" : "sin_cambios", nota: _avisoU, fincaraiz: prU.task }),
+        JSON.stringify({ ok: !!(prU.done && prU.ok), status: prU.done ? (prU.ok ? "actualizado" : "error") : "en_proceso", task_id: jU.task.id, listing_id: resU.listing_id || _lidU, msg: resU.error || "", conservadas: _mezclaU.conservadas, fincaraiz: prU.task }),
         { status: 200, headers: { ...CORS, "Content-Type": "application/json" } }
       );
     }
